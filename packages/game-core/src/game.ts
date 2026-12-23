@@ -4,7 +4,7 @@ import {roll} from './dice.js'
 import type {Pack,Step,Option} from './pack.js'
 import {ensure,GameError} from './error.js'
 export type Player={uid:string;id:string;nick:string;seat?:string;card?:Card;luck?:number}
-export type Move={id:string;label:string;text?:string;silent?:boolean}
+export type Move={id:string;label:string;text?:string;silent?:boolean;reaction?:string}
 type Log=RecordLine&{to?:string;seat?:string}
 type Note={id:string;text:string;readers:string[]}
 export type Game={
@@ -61,6 +61,7 @@ function runSteps(g:Game,p:Pack,steps:Step[],tags:Set<string>,digit:Digit){
  for(const s of steps){
   if(!matches(tags,s.when))continue
   const to=s.to??(n.private?n.actors:undefined)
+  const visibility=to&&g.players.length>1&&g.players.every(u=>u.seat&&to.includes(u.seat))?undefined:to
   for(const word of s.clear?.split(' ')??[]){tags.delete(word);g.flags=g.flags.filter(x=>x!==word)}
   for(const word of s.set?.split(' ')??[]){tags.add(word);if(!g.flags.includes(word))g.flags.push(word)}
   const check=s.check
@@ -71,10 +72,10 @@ function runSteps(g:Game,p:Pack,steps:Step[],tags:Set<string>,digit:Digit){
    const r=roll(g.code+'-'+nextId(g),check.skill,value,check.difficulty,check.assist&&matches(tags,check.assist)?1:check.bonus,digit)
    for(const k of ['crit','extreme','hard','regular','fail','fumble','pass','miss'])tags.delete(k)
    tags.add(r.level);tags.add(r.success?'pass':'miss')
-   emit(g,pc.card!.name,check.skill+'检定',to,pc.seat,r)
+   emit(g,pc.card!.name,check.skill+'检定',visibility,pc.seat,r)
   }
-  if(s.give){ensure(to,'缺失线索接收者');give(g,s.give,to);emit(g,'线索',s.give,to)}
-  if(s.say)emit(g,s.as??'主持',s.say,to)
+  if(s.give){ensure(to,'缺失线索接收者');give(g,s.give,to);emit(g,'线索',s.give,visibility)}
+  if(s.say)emit(g,s.as??'主持',s.say,visibility)
   if(s.end){g.phase='end';g.ending=s.end;g.summary=s.say??s.end;g.pending={};return}
   if(s.next){g.node=s.next;return}
  }
@@ -94,6 +95,7 @@ function resolve(g:Game,p:Pack,digit:Digit){
   tags.add('act:'+a.id)
   tags.add(seat+':'+a.id)
   if(!a.silent)emit(g,at(g,seat).card!.name,a.text??a.label,n.private?n.actors:undefined,seat)
+  if(a.reaction)emit(g,'主持',a.reaction,n.private?n.actors:undefined)
  }
  runSteps(g,p,n.steps,tags,digit)
  if(g.phase==='play')enter(g,p,digit)
@@ -111,9 +113,9 @@ function communicate(g:Game,m:Player,c:Cmd){
  const recipients=g.players.filter(u=>u.seat&&u.id!==m.id&&(c.to==='all'||u.id===c.to)&&!clue.readers.includes(u.seat)).map(u=>u.seat!)
  ensure(recipients.length,'接收者已收到或不在场')
  clue.readers.push(...recipients)
- emit(g,m.card!.name,'分享线索 · '+clue.text,[m.seat,...recipients].join(''))
+ emit(g,m.card!.name,'分享线索 · '+clue.text,c.to==='all'?undefined:[m.seat,...recipients].join(''))
 }
-export function command(g:Game,p:Pack,uid:string,c:Cmd,digit:Digit){
+export function command(g:Game,p:Pack,uid:string,c:Cmd,digit:Digit,reaction?:string){
  const m=player(g,uid),seat=m.seat??''
  if(c.type==='chat'||c.type==='share')return communicate(g,m,c)
  if(g.phase==='lobby'){
@@ -139,10 +141,11 @@ export function command(g:Game,p:Pack,uid:string,c:Cmd,digit:Digit){
  ensure(seat&&n.actors.includes(seat),'当前轮由其他玩家行动',403)
  if(c.type==='withdraw'){delete g.pending[seat];return}
  ensure(c.type==='submit','操作不可用')
- const a=options(g,p,seat).find(o=>o.id===c.choice&&(!o.hidden||c.text))
+ const a:Option|undefined=c.choice==='@roleplay'&&reaction&&n.free&&n.cost&&c.text?
+   {id:'@roleplay',label:'自由行动'}:options(g,p,seat).find(o=>o.id===c.choice&&(!o.hidden||c.text))
  if(!a)throw new GameError('这个行动暂时无法执行，请换个具体做法')
  ensure(!a.confirm||c.confirmed,'此选择无法撤销，请使用对应选项并确认')
- g.pending[seat]={id:a.id,label:a.label,text:c.text,silent:a.silent}
+ g.pending[seat]={id:a.id,label:a.label,text:c.text,silent:a.silent,reaction}
  if([...n.actors].every(id=>g.pending[id]))resolve(g,p,digit)
 }
 export function view(g:Game,p:Pack,uid:string,ai:boolean,online:Set<string>=new Set()):Room{

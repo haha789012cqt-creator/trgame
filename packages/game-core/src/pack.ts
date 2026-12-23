@@ -24,8 +24,11 @@ export const packSchema=z.object({
 }).strict().superRefine((p,ctx)=>{
  if(!p.nodes.start)ctx.addIssue({code:'custom',message:'缺少开场节点'})
  for(const [id,n] of Object.entries(p.nodes)){
+  if(!n.options.length||!n.steps.some(s=>s.next||s.end))ctx.addIssue({code:'custom',message:id+' 缺少行动或后续节点'})
+  if(!n.cost&&n.steps.some(s=>s.next===id))ctx.addIssue({code:'custom',message:id+' 不耗时的自循环'})
+  if(n.enter.some(s=>s.next||s.end||s.check))ctx.addIssue({code:'custom',message:id+' 开场只能展示信息'})
   const allowed=(p.cast??p.story)==='train'?'ABCD':'S'
-  const audience=[...n.actors,...n.options.flatMap(o=>[...o.actors??'']),...n.steps.flatMap(s=>[...s.to??''])]
+  const audience=[...n.actors,...n.options.flatMap(o=>[...o.actors??'']),...[...n.steps,...n.enter].flatMap(s=>[...(s.to??''),...(s.check?.seat??'')])]
   if(!n.actors||audience.some(k=>!allowed.includes(k))||new Set(n.actors).size!==n.actors.length)
    ctx.addIssue({code:'custom',message:id+' 席位无效'})
   if(new Set(n.options.map(o=>o.id)).size!==n.options.length)ctx.addIssue({code:'custom',message:id+' 行动重复'})

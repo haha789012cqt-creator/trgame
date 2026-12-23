@@ -193,7 +193,7 @@ function ActionForm({ room, busy, command, initial }: RoomProps & { initial: str
       {room.choices.length>4 && <button type="button" className="expand-options" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'收起其他做法':'更多做法（'+(room.choices.length-4)+'）'}</button>}
       <form className="cmp" onSubmit={e => { e.preventDefault(); void submit(false); }}>
         {room.free
-          ? <textarea value={text} maxLength={200} aria-label="你的行动" placeholder={room.choices.length ? '选卡或写行动' : '写下你的话'} readOnly={working} onChange={e => setText(e.target.value)} />
+          ? <textarea value={text} maxLength={800} aria-label="你的行动" placeholder={room.choices.length ? '直接写行动或说话' : '写下你的话'} readOnly={working} onChange={e => setText(e.target.value)} />
           : <p className="sub">{exact ? '' : '先选一张'}</p>}
         <button className="btn" disabled={!ready || working}>{working ? '正在提交' : '提交行动'}</button>
       </form>

@@ -52,3 +52,28 @@ test('a new text-only story needs no client ID or visual resource',()=>{
  assert.equal(view(g,p,'a',false).capacity,4)
  assert.equal(view(g,p,'a',false).story,'platform-7')
 })
+
+test('a broadcast to everyone is a public line, private delivery is distinct',()=>{
+ const r=setup()
+ const group=structuredClone(pack)
+ group.nodes.start.steps=[{to:'ABCD',say:'广播台词'},{to:'AB',say:'只给两个席位'},{next:'last'}]
+ for(const id of 'ABCD')command(r,group,'u'+id,{type:'submit',round:1,choice:'look'},()=>0)
+ const a=view(r,group,'uA',false).feed,c=view(r,group,'uC',false).feed
+ assert.equal(a.find(x=>x.text==='广播台词')?.private,false)
+ assert.equal(a.find(x=>x.text==='只给两个席位')?.private,true)
+ assert.equal(c.some(x=>x.text==='只给两个席位'),false)
+})
+test('actor ids, actions and non-cost nodes are validated at publish time',()=>{
+ assert.equal(packSchema.safeParse({...pack,nodes:{start:{actors:'AB',private:true,prompt:'test',options:[],steps:[{next:'start'}]}}}).success,false)
+ assert.equal(packSchema.safeParse({...pack,nodes:{start:{actors:'AB',prompt:'test',options:[{id:'act',label:'x'}],steps:[{next:'other'}]}}}).success,false)
+})
+test('only a server-reviewed reaction can advance a free action',()=>{
+ const g=setup()
+ const cmd={type:'submit',choice:'@roleplay',text:'我唱了一句歌',round:g.round}
+ assert.throws(()=>command(g,pack,'uB',cmd,()=>0))
+ assert.equal(g.elapsed,0)
+ command(g,pack,'uB',cmd,()=>0,'车里响起小小的哼唱声。')
+ for(const n of 'ACD')command(g,pack,'u'+n,{type:'submit',choice:'look',round:1},()=>0)
+ assert.equal(g.elapsed,1)
+ assert.equal(g.feed.filter(l=>l.text.includes('哼唱声')).length,1)
+})

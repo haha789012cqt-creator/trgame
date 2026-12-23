@@ -30,7 +30,9 @@ async function request<T>(path: string, init: RequestInit, timeout: number): Pro
     }
     if (!res.ok) {
       const message = (body as { message?: unknown } | undefined)?.message;
-      throw new ApiError(typeof message === 'string' && message ? message : `请求没有成功（${res.status}）`, res.status);
+      const trace = res.headers.get('x-request-id');
+      const detail = typeof message === 'string' ? message : '请求没有成功（'+res.status+'）';
+      throw new ApiError(trace ? detail + ' · 反馈码 ' + trace : detail, res.status);
     }
     return body as T;
   } finally {

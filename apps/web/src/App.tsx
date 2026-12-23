@@ -27,11 +27,14 @@ export function App() {
   useEffect(() => {
     const change = () => { setCode(roomFromHash()); setToast(null); window.scrollTo(0, 0); };
     const wake = () => Snd.init();
+    const accountChanged = (e: StorageEvent) => {if(e.key==='trgame:signed-out')location.reload();};
+    window.addEventListener('storage',accountChanged);
     window.addEventListener('hashchange', change);
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
     return () => {
       window.removeEventListener('hashchange', change);
+      window.removeEventListener('storage',accountChanged);
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('keydown', wake);
     };

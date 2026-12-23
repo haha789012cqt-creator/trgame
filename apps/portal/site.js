@@ -1,4 +1,4 @@
-/* global location, document, window, fetch */
+/* global location, document, window, fetch, localStorage */
 (function () {
   'use strict';
 
@@ -30,6 +30,7 @@
       var turn = ++latest;
       fetch('/trgame/api/home', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
         .then(function (res) {
+          if (res.status === 401) {box.dataset.state='user';name.textContent='会话已过期';say('请先退出，再重新登录。');throw new Error('expired');}
           if (!res.ok) throw new Error('status ' + res.status);
           return res.json();
         })
@@ -55,6 +56,7 @@
         .then(function (res) {
           // 401 说明登录早已失效，同样重载
           if (!res.ok && res.status !== 401) throw new Error('status ' + res.status);
+          try {localStorage.setItem('trgame:signed-out',String(Date.now()));} catch { /* Cookie 已清除 */ }
           location.reload();
         })
         .catch(function () {

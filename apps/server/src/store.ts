@@ -6,8 +6,9 @@ import type {Home,Story} from '../../../packages/contracts/src/index.js'
 import {open,view,player,join,command,options,type Game,type Cmd} from '../../../packages/game-core/src/game.js'
 import {packSchema,verifyPack} from '../../../packages/game-core/src/pack.js'
 import {ensure,GameError} from '../../../packages/game-core/src/error.js'
+import {audit} from './log.js'
 import {hash,type Identity} from './auth.js'
-import {interpret,model,narrate} from './gm.js'
+import {decide,model,narrate} from './gm.js'
 const digit=()=>randomInt(10)
 const charset='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const makeCode=()=>Array.from({length:6},()=>charset[randomInt(charset.length)]).join('')
@@ -62,6 +63,8 @@ export class Store {
  }
  async execute(uid:string,input:Input){
   const {requestId,type}=input
+  const startedAt=Date.now()
+  audit('command',{verb:type,round:input.round,free:!!input.text&&type==='submit'})
   const digest=hash(JSON.stringify(input))
   const receipt=async(db:Db)=>{
    const row=(await db.query('SELECT code,digest FROM receipts WHERE actor=$1 AND request_id=$2',[uid,requestId])).rows[0]
@@ -69,10 +72,10 @@ export class Store {
    return row?.code as string|undefined
   }
   const existing=await receipt(this.pool)
-  if(existing)return type==='leave'?{left:true}:this.read(existing,uid)
+  if(existing){audit('receipt',{replay:true});return type==='leave'?{left:true}:this.read(existing,uid)}
   // Free-text classification involves network I/O. Never hold a lock while waiting.
   const action={...input}
-  let observed:string|undefined
+  let observed:string|undefined, reaction:string|undefined
   if(type==='submit'&&input.code&&input.text){
    const g=await lookup(this.pool,input.code),seat=player(g,uid).seat,p=packs[g.story]
    const n=p.nodes[g.node]
@@ -80,7 +83,23 @@ export class Store {
    ensure(!input.choice,'编辑后的行动请直接提交文字')
    observed=JSON.stringify(g.pending[seat]??null)
    const choices=options(g,p,seat)
-   action.choice=n.message?'message':await interpret(input.text,choices,model,(n.scene||p.scene)+'。'+n.prompt)
+   if(n.message)action.choice='message'
+   else{
+    const started=Date.now()
+    let status='failed'
+    try{
+     const facts=g.feed.filter(l=>!l.seat&&!l.segment&&!l.to&&l.who!=='AI 主持').slice(-7).map(l=>l.text)
+     const decision=await decide(input.text,choices,model,{story:g.story,seat,scene:n.scene||p.scene,prompt:n.prompt,facts,open:n.cost>0})
+     action.choice=decision.id
+     reaction=decision.line
+     status=decision.source
+    }catch(e){
+     status=e instanceof GameError?'reject_'+e.status:'provider_error'
+     throw e
+    }finally{
+     audit('free-action',{story:g.story,round:g.round,status,length:input.text.length,decision:action.choice,durationMs:Date.now()-started})
+    }
+   }
   }
   const data=await this.transaction(async db=>{
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[uid,requestId])
@@ -100,7 +119,7 @@ export class Store {
     if(type==='join')join(g,uid,action.nick!)
     else{
      if(observed!==undefined)ensure(JSON.stringify(g.pending[player(g,uid).seat!]??null)===observed,'原行动已修改，请检查后重试',409)
-     command(g,p,uid,action,digit)
+     command(g,p,uid,action,digit,reaction)
     }
     g.version++
     const roster=g.players.map(m=>m.uid)
@@ -120,6 +139,7 @@ export class Store {
   })
   if(!data)return {left:true}
   if('leave' in data){this.notify(data.leave);return {left:true}}
+  audit('committed',{verb:type,story:data.story,phase:data.phase,before:input.round,after:data.round,settled:type==='submit'&&!data.pending[player(data,uid).seat??''],durationMs:Date.now()-startedAt})
   this.notify(data.players.map(m=>m.uid))
   return view(data,packs[data.story],uid,!!model,this.online)
  }
@@ -136,6 +156,7 @@ export class Store {
    if(job.attempts>2||old.round!==job.turn||old.phase!=='play'){await done(this.pool);return}
    const facts=old.feed.filter(l=>!l.to&&!l.seat&&!l.segment&&l.who==='主持').slice(-3).map(l=>l.text)
    const line=await narrate(packs[old.story].scene,facts,model).catch(()=>null)
+   audit('narration',{story:old.story,round:job.turn,status:line?'generated':'fallback',tries:job.attempts})
    if(!line){await done(this.pool);return}
    const changed=await this.transaction(async db=>{
     const g=await lookup(db,job.code,true)

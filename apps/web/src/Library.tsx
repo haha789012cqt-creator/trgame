@@ -64,6 +64,7 @@ function Book({ story, homeName, onClose }: { story: Story; homeName: string; on
           <h2>{s.title}</h2>
           <p className="sub">{s.playersLabel}，{s.genre}，{s.time}</p>
           <div className="intro">{s.intro.map(p => <p key={p}>{p}</p>)}</div>
+          <p className="sub">自定义行动可能由 AI 理解，房间聊天和私聊不发送给模型。</p>
           <ul className="ticks">{s.rules.map(r => <li key={r}>{r}</li>)}</ul>
           <label className="fld">你的昵称<input value={nick} maxLength={NICK_MAX} autoComplete="nickname" onChange={e => { setNick(e.target.value); setError(''); }} /></label>
           {error && <p className="err" role="alert">{error}</p>}
@@ -104,7 +105,7 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
             <h1>找个剧本，坐下来跑一局</h1>
             {error
               ? <><p className="err" role="alert">{error}</p><button type="button" className="btn" onClick={onRetry}>重新连接</button></>
-              : <><p className="q">{home?.ai ? "和朋友一起探索，或独自接听一通来自过去的呼唤。AI 主持已就绪。" : "选好角色就能开始。支持单人冒险和四人合作。"}</p><button type="button" className="btn" onClick={() => { Snd.tap(); setOpen(featured); }}>翻开《{STORIES[featured].title}》</button></>}
+              : <><p className="q">{home?.ai ? "和朋友开一桌，或独自走进故事。" : "选好角色就能开始，支持单人冒险和四人合作。"}</p><button type="button" className="btn" onClick={() => { Snd.tap(); setOpen(featured); }}>翻开《{STORIES[featured].title}》</button></>}
           </div>
         </section>
       )}
@@ -118,13 +119,14 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
         </section>
       )}
       <section className="shelf">
-        <div className="shead"><h2>挑一个剧本</h2></div>
-        <div className="books">
+        <div className="shead"><h2>挑一个剧本</h2><span className="sub">{home?.ai ? "AI 主持" : "剧本主持"} · {ids.length} 本</span></div>
+        <div className={ids.length<4?"books featured-books":"books"}>
           {ids.map(id => (
             <button type="button" className="book" key={id} onClick={() => { Snd.tap(); setOpen(id); }}>
               <span className="bc"><Cover story={id} /></span>
-              <b>{STORIES[id].title}</b>
+              <span className="book-info"><b>{STORIES[id].title}</b>
               <span className="sub">{STORIES[id].playersLabel}，{STORIES[id].genre}，{STORIES[id].time}</span>
+              <span className="blurb">{STORIES[id].intro[0]}</span><span className="open-book">翻开剧本 ↗</span></span>
             </button>
           ))}
         </div>

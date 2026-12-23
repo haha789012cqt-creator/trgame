@@ -4,6 +4,7 @@ import {NestFactory} from '@nestjs/core'
 import { Server } from 'socket.io'
 import type {Request,Response} from 'express'
 import {z} from 'zod'
+import {audit,traceId,tracing} from './log.js'
 import {Store} from './store.js'
 import {identity} from './auth.js'
 import {ensure,GameError} from '../../../packages/game-core/src/error.js'
@@ -14,18 +15,22 @@ const create=z.object({requestId:rid,story:z.string().regex(/^[a-zA-Z][\w-]{0,70
 const join=z.object({requestId:rid,code,nick})
 const cmd=z.object({requestId:rid,type:z.enum(['ready','unready','start','chat','leave','submit','withdraw','share','vote']),
  seat:z.string().max(1).optional(),card:z.unknown().optional(),to:z.string().max(15).optional(),clue:z.string().max(20).optional(),
- round:z.number().int().optional(),text:z.string().trim().min(1).max(500).optional(),choice:z.string().max(60).optional(),confirmed:z.boolean().optional()
-}).refine(c=>c.type!=='submit'||!c.text||c.text.length<=200)
+ round:z.number().int().optional(),text:z.string().trim().min(1).max(800).optional(),choice:z.string().max(60).optional(),confirmed:z.boolean().optional()
+}).refine(c=>c.type==='submit'||!c.text||c.text.length<=500)
 @Catch()
 class Errors implements ExceptionFilter {
  catch(err:unknown,host:ArgumentsHost){
   const res=host.switchToHttp().getResponse<Response>()
-  if(err instanceof GameError)return res.status(err.status).json({message:err.message})
-  if(err instanceof z.ZodError)return res.status(400).json({message:'检查房间码、昵称或行动内容后重试'})
+  const trace=traceId()
+  if(err instanceof GameError){
+    audit('reject',{cause:err.reason||('rule_'+err.status),status:err.status})
+    return res.status(err.status).json({message:err.message,trace})
+  }
+  if(err instanceof z.ZodError)return res.status(400).json({trace,message:'检查房间码、昵称或行动内容后重试'})
   const n=Number((err as {status?:number})?.status)
-  if(n>=400&&n<500)return res.status(n).json({message:'请求格式或路径有误'})
-  console.error('处理请求失败',err instanceof Error?err.name:'unknown')
-  res.status(503).json({message:'服务暂时不可用，请稍后重试'})
+  if(n>=400&&n<500)return res.status(n).json({trace,message:'请求格式或路径有误'})
+  audit('exception',{cause:err instanceof Error?err.name:'unknown'})
+  res.status(503).json({trace,message:'服务暂时不可用，请稍后重试'})
  }
 }
 export async function serve(port:number){
@@ -59,6 +64,7 @@ export async function serve(port:number){
  }
  @Module({controllers:[Rooms]})class App{}
  const app=await NestFactory.create(App,{logger:['error']})
+ app.use(tracing)
  app.useGlobalFilters(new Errors())
  const io=new Server(app.getHttpServer(),{serveClient:false,maxHttpBufferSize:16384,
   allowRequest:(req,cb)=>cb(null,req.headers.origin?same(req.headers.origin):req.headers['sec-fetch-site']==='same-origin'||!origin)})

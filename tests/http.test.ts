@@ -52,3 +52,12 @@ test('live PG, member-scoped HTTP, socket, idempotence and saved progress',{skip
  server=await serve(0)
  assert.deepEqual((await call(0,path)).feed,after.feed)
 })
+test('invalid actions include a reference without copying player input',{skip:process.env.TR_TEST_DB!=='yes'},async t=>{
+ const app=await serve(0); t.after(()=>app.close())
+ const res=await fetch(app.url+'/api/rooms/BAD/command',{method:'POST',headers:{origin:app.url,'content-type':'application/json'},body:JSON.stringify({text:'玩家隐私不写进日志'})})
+ assert.equal(res.status,400)
+ const body=await res.json()
+ assert.match(body.trace,/^[A-F0-9]{10}$/)
+ assert.equal(body.trace,res.headers.get('x-request-id'))
+ assert.doesNotMatch(JSON.stringify(body),/玩家隐私/)
+})

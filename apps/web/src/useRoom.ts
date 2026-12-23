@@ -63,7 +63,7 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
         if (!alive.current) break;
         const status = e instanceof ApiError ? e.status : -1;
         if (status === 403) setState({ ...START, status: 'join' });
-        else if (status === 404) setState({ ...START, status: 'gone', message: messageOf(e) });
+        else if (status === 401 || status === 404) setState({ ...START, status: 'gone', message: messageOf(e) });
         else {
           quietNext.current = true;
           setState(s => (s.room ? { ...s, offline: true } : s.status === 'join' ? s : { ...s, status: 'gone', message: messageOf(e) }));
