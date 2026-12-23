@@ -19,7 +19,7 @@ import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { audit, traceId, tracing } from './log.js'
 import { Store } from './store.js'
-import { identity } from './auth.js'
+import { identity, signIn } from './auth.js'
 import { ensure, GameError } from '../../../packages/game-core/src/error.js'
 const rid = z.string().regex(/^[\w-]{8,80}$/)
 const code = z
@@ -75,11 +75,21 @@ export async function serve(port: number) {
     ensure(publicView || user.loggedIn,'请先登录后再进入房间',401)
     return user
   }
+  const signInSchema=z.object({account:z.string().trim().min(1).max(60),password:z.string().min(1).max(128)})
   @Controller('api')
   class Rooms {
     @Get('health') async health() {
       await db.pool.query('SELECT 1 FROM rooms LIMIT 1')
       return { ok: true }
+    }
+    @Post('login') @HttpCode(200)
+    async login(@Req() r:Request,@Res({passthrough:true}) res:Response,@Body() body:unknown){
+      ensure(same(r.headers.origin)&&r.is('application/json'),'请从本站登录',403)
+      const {account,password}=signInSchema.parse(body)
+      const cookie=await signIn(account,password,r.headers.cookie||'')
+      res.setHeader('Cache-Control','no-store')
+      res.setHeader('Set-Cookie',cookie)
+      return {ok:true}
     }
     @Get('home') async home(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
       return db.home(await who(r, res, true))

@@ -32,3 +32,31 @@ export async function identity(raw: string): Promise<Identity> {
   }
   return {uid:'', name:'', loggedIn:false}
 }
+
+// The provider retains credentials. An alias is pinned to both the numeric identifier
+// and the immutable provider id, so it cannot transfer if an account is recreated.
+export async function signIn(account:string, password:string, raw:string) {
+  const base=process.env.IDENTITY_URL
+  ensure(base, '账号服务尚未配置',503)
+  const table=JSON.parse(process.env.TR_ALIASES||'{}') as Record<string,{phone:string;id:number}>
+  const name=account.trim().toLowerCase()
+  const alias=Object.hasOwn(table,name)?table[name]:undefined
+  const phone=alias?.phone||name
+  const denied='账号或密码不正确，请重试'
+  ensure(/^\+?\d{6,20}$/.test(phone),denied,401)
+  const previous=cookie(raw,'kotobit_session')
+  const res=await fetch(base+'/api/auth/login',{
+    method:'POST',headers:{'Content-Type':'application/json',
+     ...(previous&&/^[\w.-]{10,500}$/.test(previous)?{cookie:'kotobit_session='+previous}:{})},
+    body:JSON.stringify({phone,password}),redirect:'error',signal:AbortSignal.timeout(7000)
+  }).catch(()=>null)
+  ensure(res&&res.status<500,'账号服务暂不可用',503)
+  ensure(res.ok,denied,401)
+  const user=await res.json() as {id:number;is_active:boolean}
+  ensure(user.is_active&&Number.isSafeInteger(user.id)&&(!alias||user.id===alias.id),denied,401)
+  const header=res.headers.getSetCookie().find(x=>x.startsWith('kotobit_session='))
+  const session=header?.split(';')[0]
+  ensure(session&&/^kotobit_session=[\w.-]{10,500}$/.test(session),'未获得有效会话',503)
+  const maxAge=header?.match(/;\s*max-age=(\d+)/i)?.[1]
+  return session+'; Path=/; HttpOnly; SameSite=Lax'+(maxAge?'; Max-Age='+maxAge:'')+(process.env.NODE_ENV==='production'?'; Secure':'')
+}
