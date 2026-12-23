@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join as filepath } from 'node:path'
-import {actors} from '../../../packages/game-core/src/adventure.js'
+import { actors } from '../../../packages/game-core/src/adventure.js'
 import { randomInt } from 'node:crypto'
 import { Pool, type PoolClient } from 'pg'
 import type { Home, Story } from '../../../packages/contracts/src/index.js'
@@ -42,15 +42,15 @@ const catalog = Object.fromEntries(
       a.story === 'train' ? -1 : b.story === 'train' ? 1 : a.story.localeCompare(b.story),
     )
     .map((p) => {
-      const watch = p.cast==='watch'
-      const multi = watch||(p.cast ?? p.story) === 'train'
+      const watch = p.cast === 'watch'
+      const multi = watch || (p.cast ?? p.story) === 'train'
       const info = p.info
       return [
         p.story,
         {
           title: p.title,
           players: multi ? 4 : 1,
-          playersLabel: watch?'1～4 人':multi ? '四人合作' : '单人',
+          playersLabel: watch ? '1～4 人' : multi ? '四人合作' : '单人',
           genre: info?.genre ?? '短篇',
           time: info?.time ?? p.total + ' 个时段',
           spot: info?.spot ?? (multi ? '#F2C230' : '#F07A3A'),
@@ -87,14 +87,14 @@ export class Store {
     statement_timeout: 7000,
   })
   online = new Set<string>()
-  notify: (uids: string[], code?:string) => void = () => {}
+  notify: (uids: string[], code?: string) => void = () => {}
   private jobs = 0
   private closing = false
   constructor() {
     this.pool.on('error', () => console.error('数据库空闲连接已断开'))
   }
   async home(person: Identity): Promise<Home> {
-    if(!person.loggedIn)return {catalog,name:'',loggedIn:false,rooms:[],ai:false}
+    if (!person.loggedIn) return { catalog, name: '', loggedIn: false, rooms: [], ai: false }
     const { rows } = await this.pool.query(
       "SELECT code,story,state->>'phase' AS phase,state->>'elapsed' AS elapsed FROM rooms WHERE roster @> ARRAY[$1]::text[] ORDER BY updated_at DESC LIMIT 24",
       [person.uid],
@@ -109,7 +109,12 @@ export class Store {
           story,
           phase,
           title: p.title,
-          clock: p.cast==='watch'?'余 '+n+' 轮':(p.cast ?? p.story) === 'train' ? '剩余 ' + n + ' 段' : '剩余 ' + n * 30 + ' 秒',
+          clock:
+            p.cast === 'watch'
+              ? '余 ' + n + ' 轮'
+              : (p.cast ?? p.story) === 'train'
+                ? '剩余 ' + n + ' 段'
+                : '剩余 ' + n * 30 + ' 秒',
         }
       })
     return { catalog, name: person.name, loggedIn: person.loggedIn, rooms, ai: !!model }
@@ -133,7 +138,7 @@ export class Store {
     }
   }
   async execute(uid: string, input: Input) {
-    ensure(uid,'请先登录',401)
+    ensure(uid, '请先登录', 401)
     const { requestId, type } = input
     const startedAt = Date.now()
     audit('command', { verb: type, round: input.round, free: !!input.text && type === 'submit' })
@@ -162,7 +167,7 @@ export class Store {
         p = packs[g.story]
       const n = p.nodes[g.node]
       ensure(
-        seat && g.phase === 'play' && g.round === input.round && actors(g,p).includes(seat) && n.free,
+        seat && g.phase === 'play' && g.round === input.round && actors(g, p).includes(seat) && n.free,
         '当前不能提交自由行动',
         409,
       )
@@ -278,7 +283,7 @@ export class Store {
     })
     if (!data) return { left: true }
     if ('leave' in data) {
-      this.notify(data.leave,input.code)
+      this.notify(data.leave, input.code)
       return { left: true }
     }
     audit('committed', {
@@ -290,7 +295,10 @@ export class Store {
       settled: type === 'submit' && !data.pending[player(data, uid).seat ?? ''],
       durationMs: Date.now() - startedAt,
     })
-    this.notify(data.players.map((m) => m.uid), type==='chat'||type==='share'||type==='vote'?undefined:data.code)
+    this.notify(
+      data.players.map((m) => m.uid),
+      type === 'chat' || type === 'share' || type === 'vote' ? undefined : data.code,
+    )
     return view(data, packs[data.story], uid, !!model, this.online)
   }
   async work() {
@@ -342,7 +350,7 @@ export class Store {
         await db.query('UPDATE rooms SET state=$1 WHERE code=$2', [g, g.code])
         return g.players.map((m) => m.uid)
       })
-      if (changed.length) this.notify(changed,job.code)
+      if (changed.length) this.notify(changed, job.code)
     } catch (e) {
       if (!this.closing) console.error('主持任务暂不可用', e instanceof GameError ? e.status : 'retry')
     } finally {

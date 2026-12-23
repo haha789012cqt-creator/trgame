@@ -2,19 +2,39 @@ import { z } from 'zod'
 import { ensure } from './error.js'
 const str = z.string()
 const key = str.regex(/^[a-zA-Z][\w-]*$/)
-const amount=z.number().int().min(0).max(100)
-const effect=z.object({
- skill:str.optional(),difficulty:z.enum(['普通','困难','极难']).optional(),pass:str.optional(),miss:str.optional(),
- grant:str.optional(),use:str.optional(),growth:amount.optional(),flag:key.optional(),
- damage:amount.optional(),heal:amount.optional(),guard:amount.optional(),expose:z.boolean().optional(),
- benefit:str.optional(),harm:amount.optional(), fallback:str.optional(),bonus:z.number().int().min(-2).max(2).optional()
-}).strict()
-const encounter=z.object({name:str,hp:amount.min(1),extra:amount,
- moves:z.array(z.object({text:str,damage:amount.min(1),all:z.boolean().optional()})).min(1),
- weakness:key.optional(), intro:str.optional()
-}).strict()
-export type Encounter=z.infer<typeof encounter>
-export type Effect=z.infer<typeof effect>
+const amount = z.number().int().min(0).max(100)
+const effect = z
+  .object({
+    skill: str.optional(),
+    difficulty: z.enum(['普通', '困难', '极难']).optional(),
+    pass: str.optional(),
+    miss: str.optional(),
+    grant: str.optional(),
+    use: str.optional(),
+    growth: amount.optional(),
+    flag: key.optional(),
+    damage: amount.optional(),
+    heal: amount.optional(),
+    guard: amount.optional(),
+    expose: z.boolean().optional(),
+    benefit: str.optional(),
+    harm: amount.optional(),
+    fallback: str.optional(),
+    bonus: z.number().int().min(-2).max(2).optional(),
+  })
+  .strict()
+const encounter = z
+  .object({
+    name: str,
+    hp: amount.min(1),
+    extra: amount,
+    moves: z.array(z.object({ text: str, damage: amount.min(1), all: z.boolean().optional() })).min(1),
+    weakness: key.optional(),
+    intro: str.optional(),
+  })
+  .strict()
+export type Encounter = z.infer<typeof encounter>
+export type Effect = z.infer<typeof effect>
 const option = z
   .object({
     id: key,
@@ -26,7 +46,7 @@ const option = z
     confirm: z.boolean().optional(),
     terms: z.array(str).optional(),
     silent: z.boolean().optional(),
-    effect:effect.optional(),
+    effect: effect.optional(),
   })
   .strict()
 const step = z
@@ -55,7 +75,7 @@ const step = z
 const node = z
   .object({
     actors: str,
-    encounter:encounter.optional(),
+    encounter: encounter.optional(),
     private: z.boolean().optional(),
     cost: z.number().int().min(0).max(1).default(0),
     scene: str.optional(),
@@ -70,7 +90,7 @@ const node = z
 export const packSchema = z
   .object({
     story: key,
-    cast: z.enum(['train', 'tape','watch']).optional(),
+    cast: z.enum(['train', 'tape', 'watch']).optional(),
     info: z
       .object({
         genre: str.optional(),
@@ -98,11 +118,15 @@ export const packSchema = z
         ctx.addIssue({ code: 'custom', message: id + ' 不耗时的自循环' })
       if (n.enter.some((s) => s.next || s.end || s.check))
         ctx.addIssue({ code: 'custom', message: id + ' 开场只能展示信息' })
-      const allowed = ['train','watch'].includes(p.cast ?? p.story) ? 'ABCD' : 'S'
-      if((p.cast??p.story)==='watch'&&(n.actors!=='ABCD'||n.steps.some(s=>s.check)||!n.cost)){
-        ctx.addIssue({code:'custom',message:id+' 动态队伍由到场玩家检定，每轮需要计时'})
+      const allowed = ['train', 'watch'].includes(p.cast ?? p.story) ? 'ABCD' : 'S'
+      if (
+        (p.cast ?? p.story) === 'watch' &&
+        (n.actors !== 'ABCD' || n.steps.some((s) => s.check) || !n.cost)
+      ) {
+        ctx.addIssue({ code: 'custom', message: id + ' 动态队伍由到场玩家检定，每轮需要计时' })
       }
-      if(n.encounter&&(!n.cost||n.private))ctx.addIssue({code:'custom',message:id+' 战斗必须公开且计时'})
+      if (n.encounter && (!n.cost || n.private))
+        ctx.addIssue({ code: 'custom', message: id + ' 战斗必须公开且计时' })
       const audience = [
         ...n.actors,
         ...n.options.flatMap((o) => [...(o.actors ?? '')]),

@@ -34,8 +34,8 @@ export type Card = {
 }
 export type Seat = { id: string; job: string; desc: string; gear: string[]; card: Card }
 export type Member = {
-  hp?:number
-  maxHp?:number
+  hp?: number
+  maxHp?: number
   id: string
   nick: string
   seat?: string
@@ -60,8 +60,8 @@ export type Room = {
   minPlayers?: number
   maxHp?: number
   inventory?: string[]
-  growth?: Record<string,number>
-  battle?: {name:string;hp:number;maxHp:number;intent:string;round:number}
+  growth?: Record<string, number>
+  battle?: { name: string; hp: number; maxHp: number; intent: string; round: number }
   code: string
   story: Story
   version: number

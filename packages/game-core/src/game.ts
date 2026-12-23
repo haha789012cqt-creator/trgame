@@ -1,10 +1,25 @@
 import type { Room, RecordLine, Card, Roll, Story } from '../../contracts/src/index.js'
-import {actors,initialProgress,adventureTurn,prepareBattle,type Combat,type Progress} from './adventure.js'
-import { seats, validate, skills, activeStats,baseFor,minimum } from './cards.js'
+import {
+  actors,
+  initialProgress,
+  adventureTurn,
+  prepareBattle,
+  type Combat,
+  type Progress,
+} from './adventure.js'
+import { seats, validate, skills, activeStats, baseFor, minimum } from './cards.js'
 import { roll } from './dice.js'
 import type { Pack, Step, Option } from './pack.js'
 import { ensure, GameError } from './error.js'
-export type Player = { uid: string; id: string; nick: string; seat?: string; card?: Card; luck?: number; progress?:Progress }
+export type Player = {
+  uid: string
+  id: string
+  nick: string
+  seat?: string
+  card?: Card
+  luck?: number
+  progress?: Progress
+}
 export type Move = { id: string; label: string; text?: string; silent?: boolean; reaction?: string }
 type Log = RecordLine & { to?: string; seat?: string }
 type Note = { id: string; text: string; readers: string[] }
@@ -25,7 +40,7 @@ export type Game = {
   chat: (Omit<Room['chat'][number], 'mine'> & { from: string })[]
   flags: string[]
   votes: string[]
-  battle?:Combat
+  battle?: Combat
   ending?: string
   summary?: string
 }
@@ -76,7 +91,7 @@ export function open(p: Pack, code: string, uid: string, nick: string): Game {
 const at = (g: Game, seat: string) => g.players.find((m) => m.seat === seat)!
 const clock = (g: Game, p: Pack) => {
   const n = Math.max(0, p.total - g.elapsed)
-  if(g.cast==='watch')return '余 '+n+' 轮'
+  if (g.cast === 'watch') return '余 ' + n + ' 轮'
   return g.cast === 'train'
     ? '还剩 ' + n + ' 段'
     : String(Math.floor(n / 2)).padStart(2, '0') + ':' + (n % 2 ? '30' : '00')
@@ -95,8 +110,13 @@ function tagsFor(g: Game) {
 export function options(g: Game, p: Pack, seat: string): Option[] {
   const n = p.nodes[g.node],
     tags = tagsFor(g)
-  if (g.phase !== 'play' || !actors(g,p).includes(seat) || !seat) return []
-  return n.options.filter((o) => (!o.actors || o.actors.includes(seat)) && matches(tags, o.when) && (!o.effect?.use || at(g,seat).progress?.items.includes(o.effect.use)))
+  if (g.phase !== 'play' || !actors(g, p).includes(seat) || !seat) return []
+  return n.options.filter(
+    (o) =>
+      (!o.actors || o.actors.includes(seat)) &&
+      matches(tags, o.when) &&
+      (!o.effect?.use || at(g, seat).progress?.items.includes(o.effect.use)),
+  )
 }
 function emit(
   g: Game,
@@ -176,12 +196,17 @@ function enter(g: Game, p: Pack, digit: Digit) {
   g.pending = {}
   const n = p.nodes[g.node],
     scope = n.private ? n.actors : undefined
-  if(g.cast==='watch'&&n.encounter&&!g.battle)prepareBattle(g,n.encounter,(...args)=>emit(g,...args))
+  if (g.cast === 'watch' && n.encounter && !g.battle)
+    prepareBattle(g, n.encounter, (...args) => emit(g, ...args))
   if (n.cost)
     emit(
       g,
       '',
-      g.cast === 'watch' ? (n.scene??p.scene)+' · 第 '+g.round+' 轮' : g.cast === 'train' ? '第 ' + (g.elapsed + 1) + ' 段' : clock(g, p),
+      g.cast === 'watch'
+        ? (n.scene ?? p.scene) + ' · 第 ' + g.round + ' 轮'
+        : g.cast === 'train'
+          ? '第 ' + (g.elapsed + 1) + ' 段'
+          : clock(g, p),
       scope,
       undefined,
       undefined,
@@ -193,7 +218,7 @@ function resolve(g: Game, p: Pack, digit: Digit) {
   const n = p.nodes[g.node]
   g.elapsed = Math.min(g.elapsed + n.cost, p.total)
   const tags = tagsFor(g)
-  for (const seat of actors(g,p)) {
+  for (const seat of actors(g, p)) {
     const a = g.pending[seat]
     tags.add('act:' + a.id)
     tags.add(seat + ':' + a.id)
@@ -201,14 +226,19 @@ function resolve(g: Game, p: Pack, digit: Digit) {
       emit(g, at(g, seat).card!.name, a.text ?? a.label, n.private ? n.actors : undefined, seat)
     if (a.reaction) emit(g, '主持', a.reaction, n.private ? n.actors : undefined)
   }
-  if(g.cast==='watch'){
-    adventureTurn(g,p,tags,digit,(...args)=>emit(g,...args))
-    if(g.phase==='end')return
+  if (g.cast === 'watch') {
+    adventureTurn(g, p, tags, digit, (...args) => emit(g, ...args))
+    if (g.phase === 'end') return
   }
-  if(!g.battle)runSteps(g, p, n.steps, tags, digit)
-  if(g.cast==='watch'&&g.phase==='play'&&g.elapsed>=p.total){
-    g.ending='错过潮汐';g.summary='最后一声雾号落下，涨潮封住了入港航道。幸存者退回避风港。';g.phase='end'
-    emit(g,'主持',g.summary);delete g.battle;g.pending={};return
+  if (!g.battle) runSteps(g, p, n.steps, tags, digit)
+  if (g.cast === 'watch' && g.phase === 'play' && g.elapsed >= p.total) {
+    g.ending = '错过潮汐'
+    g.summary = '最后一声雾号落下，涨潮封住了入港航道。幸存者退回避风港。'
+    g.phase = 'end'
+    emit(g, '主持', g.summary)
+    delete g.battle
+    g.pending = {}
+    return
   }
   if (g.phase === 'play') enter(g, p, digit)
 }
@@ -270,7 +300,7 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
       return v + 1
     }
     for (const u of g.players) u.luck = 5 * (d6() + d6() + d6())
-    if(g.cast==='watch')for(const u of g.players)u.progress=initialProgress(u)
+    if (g.cast === 'watch') for (const u of g.players) u.progress = initialProgress(u)
     for (const text of p.opening) emit(g, '主持', text)
     enter(g, p, digit)
     return
@@ -281,7 +311,7 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
   }
   const n = p.nodes[g.node]
   ensure(g.phase === 'play' && c.round === g.round, '这一轮已经结束，已为你刷新', 409)
-  ensure(seat && actors(g,p).includes(seat), '当前轮由其他玩家行动', 403)
+  ensure(seat && actors(g, p).includes(seat), '当前轮由其他玩家行动', 403)
   if (c.type === 'withdraw') {
     delete g.pending[seat]
     return
@@ -294,30 +324,35 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
   if (!a) throw new GameError('这个行动暂时无法执行，请换个具体做法')
   ensure(!a.confirm || c.confirmed, '此选择无法撤销，请使用对应选项并确认')
   g.pending[seat] = { id: a.id, label: a.label, text: c.text, silent: a.silent, reaction }
-  if ([...actors(g,p)].every((id) => g.pending[id])) resolve(g, p, digit)
+  if ([...actors(g, p)].every((id) => g.pending[id])) resolve(g, p, digit)
 }
 export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<string> = new Set()): Room {
-  const member = g.players.find(x=>x.uid===uid)
+  const member = g.players.find((x) => x.uid === uid)
   const spectator = !member
-  ensure(member || g.phase!=='lobby'||g.players.length===seats(g.cast).length,'请输入昵称加入房间',403)
-  const m:Player=member??{uid:'',id:'',nick:''}
+  ensure(
+    member || g.phase !== 'lobby' || g.players.length === seats(g.cast).length,
+    '请输入昵称加入房间',
+    403,
+  )
+  const m: Player = member ?? { uid: '', id: '', nick: '' }
   const seat = m.seat ?? '',
     n = p.nodes[g.node],
     active = g.phase === 'play'
-  const canAct = !!(active && seat && actors(g,p).includes(seat)),
+  const canAct = !!(active && seat && actors(g, p).includes(seat)),
     hidden = active && n.private && !canAct
   const roster = seats(g.cast)
   const list = g.players.map((u) => ({
     id: u.id,
     nick: u.nick,
     seat: u.seat,
-    hp:u.progress?.hp,maxHp:u.progress?.maxHp,
+    hp: u.progress?.hp,
+    maxHp: u.progress?.maxHp,
     name: u.card?.name,
     ready: !!u.card,
     online: online.has(u.uid) || u.uid === uid,
     host: g.players[0] === u,
     submitted:
-      !hidden && active && u.seat && actors(g,p).includes(u.seat) ? !!g.pending[u.seat] : undefined,
+      !hidden && active && u.seat && actors(g, p).includes(u.seat) ? !!g.pending[u.seat] : undefined,
   }))
   return {
     code: g.code,
@@ -326,15 +361,26 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     me: m.id,
     spectator,
     members: list,
-    capacity: roster.length, minPlayers: minimum(g.cast),
-    battle:g.battle?{name:g.battle.name,hp:g.battle.hp,maxHp:g.battle.maxHp,intent:g.battle.intent,round:g.battle.round}:undefined,
+    capacity: roster.length,
+    minPlayers: minimum(g.cast),
+    battle: g.battle
+      ? {
+          name: g.battle.name,
+          hp: g.battle.hp,
+          maxHp: g.battle.maxHp,
+          intent: g.battle.intent,
+          round: g.battle.round,
+        }
+      : undefined,
     phase: g.phase,
     seats: roster,
     base: baseFor(g.cast),
     card: m.card,
-    skills: m.card ? activeStats(m.card,g.cast,m.progress?.growth) : undefined,
-    inventory:m.progress?.items,growth:m.progress?.growth,maxHp:m.progress?.maxHp,
-    hp: m.progress?.hp??(m.card ? Math.floor((m.card.attr[1] + m.card.attr[2]) / 10) : undefined),
+    skills: m.card ? activeStats(m.card, g.cast, m.progress?.growth) : undefined,
+    inventory: m.progress?.items,
+    growth: m.progress?.growth,
+    maxHp: m.progress?.maxHp,
+    hp: m.progress?.hp ?? (m.card ? Math.floor((m.card.attr[1] + m.card.attr[2]) / 10) : undefined),
     luck: m.luck,
     round: hidden ? 0 : g.round,
     clock: clock(g, p),
@@ -349,9 +395,16 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
       .map(({ id, label, hint, confirm }) => ({ id, label, hint, confirm })),
     free: canAct && n.free,
     pending: g.pending[seat]?.text ?? g.pending[seat]?.label,
-    waiting: active && !canAct ? (hidden ? '主持正在处理场景' : m.progress?.hp===0?'你已倒下，等待同伴救治或战斗结束':'等待本轮行动者做决定') : undefined,
+    waiting:
+      active && !canAct
+        ? hidden
+          ? '主持正在处理场景'
+          : m.progress?.hp === 0
+            ? '你已倒下，等待同伴救治或战斗结束'
+            : '等待本轮行动者做决定'
+        : undefined,
     submittedCount: active && !hidden ? Object.keys(g.pending).length : undefined,
-    requiredCount: active && !hidden ? actors(g,p).length : undefined,
+    requiredCount: active && !hidden ? actors(g, p).length : undefined,
     feed: g.feed
       .filter((x) => !x.to || (seat && x.to.includes(seat)))
       .map(({ id, who, text, to, roll, segment, seat: s }) => ({
@@ -366,12 +419,14 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     clues: g.clues
       .filter((x) => x.readers.includes(seat))
       .map(({ id, text, readers }) => ({ id, text, shared: readers.length === g.players.length })),
-    chat: spectator?[]:g.chat
-      .filter((x) => !x.to || x.to === m.id || x.from === m.id)
-      .map(({ from, ...x }) => ({ ...x, mine: from === m.id })),
+    chat: spectator
+      ? []
+      : g.chat
+          .filter((x) => !x.to || x.to === m.id || x.from === m.id)
+          .map(({ from, ...x }) => ({ ...x, mine: from === m.id })),
     ending: g.ending,
     summary: g.summary,
-    votes: spectator?undefined:g.votes.length,
+    votes: spectator ? undefined : g.votes.length,
     voted: g.votes.includes(uid),
     reveal: !spectator && g.phase === 'end' && g.votes.length === g.players.length ? p.truth : undefined,
     ai,

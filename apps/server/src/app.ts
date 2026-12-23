@@ -67,29 +67,33 @@ export async function serve(port: number) {
   ensure(origin || process.env.NODE_ENV !== 'production', '请配置站点来源')
   const same = (value?: string) =>
     !!value && (origin ? origin === value : /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(value))
-  const who = async (r: Request, res: Response, publicView=false) => {
+  const who = async (r: Request, res: Response, publicView = false) => {
     res.setHeader('Cache-Control', 'no-store')
     if (r.method === 'POST')
       ensure(same(r.headers.origin) && r.is('application/json'), '请从本站提交', 403)
-    const user=await identity(r.headers.cookie || '')
-    ensure(publicView || user.loggedIn,'请先登录后再进入房间',401)
+    const user = await identity(r.headers.cookie || '')
+    ensure(publicView || user.loggedIn, '请先登录后再进入房间', 401)
     return user
   }
-  const signInSchema=z.object({account:z.string().trim().min(1).max(60),password:z.string().min(1).max(128)})
+  const signInSchema = z.object({
+    account: z.string().trim().min(1).max(60),
+    password: z.string().min(1).max(128),
+  })
   @Controller('api')
   class Rooms {
     @Get('health') async health() {
       await db.pool.query('SELECT 1 FROM rooms LIMIT 1')
       return { ok: true }
     }
-    @Post('login') @HttpCode(200)
-    async login(@Req() r:Request,@Res({passthrough:true}) res:Response,@Body() body:unknown){
-      ensure(same(r.headers.origin)&&r.is('application/json'),'请从本站登录',403)
-      const {account,password}=signInSchema.parse(body)
-      const cookie=await signIn(account,password,r.headers.cookie||'')
-      res.setHeader('Cache-Control','no-store')
-      res.setHeader('Set-Cookie',cookie)
-      return {ok:true}
+    @Post('login')
+    @HttpCode(200)
+    async login(@Req() r: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+      ensure(same(r.headers.origin) && r.is('application/json'), '请从本站登录', 403)
+      const { account, password } = signInSchema.parse(body)
+      const cookie = await signIn(account, password, r.headers.cookie || '')
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('Set-Cookie', cookie)
+      return { ok: true }
     }
     @Get('home') async home(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
       return db.home(await who(r, res, true))
@@ -140,13 +144,13 @@ export async function serve(port: number) {
           : req.headers['sec-fetch-site'] === 'same-origin' || !origin,
       ),
   })
-  db.notify = (uids,room) => {
-    if (uids.length) io.to(room?[...uids,'watch:'+room]:uids).emit('changed')
+  db.notify = (uids, room) => {
+    if (uids.length) io.to(room ? [...uids, 'watch:' + room] : uids).emit('changed')
   }
   io.use(async (socket, next) => {
     try {
-      const user=await identity(socket.request.headers.cookie || '')
-      ensure(user.loggedIn,'请先登录',401)
+      const user = await identity(socket.request.headers.cookie || '')
+      ensure(user.loggedIn, '请先登录', 401)
       socket.data.uid = user.uid
       next()
     } catch {
@@ -156,17 +160,21 @@ export async function serve(port: number) {
   io.on('connection', (socket) => {
     const uid = socket.data.uid as string
     socket.join(uid)
-    socket.on('watch',async (id:unknown,reply:unknown)=>{
-      const respond=(ok:boolean)=>{ if(typeof reply==='function')reply(ok) }
-      const parsed=code.safeParse(id)
-      if(!parsed.success)return respond(false)
+    socket.on('watch', async (id: unknown, reply: unknown) => {
+      const respond = (ok: boolean) => {
+        if (typeof reply === 'function') reply(ok)
+      }
+      const parsed = code.safeParse(id)
+      if (!parsed.success) return respond(false)
       try {
-        const snapshot=await db.read(parsed.data,uid)
-        if(!snapshot.spectator||!socket.connected)return respond(false)
-        for(const old of socket.rooms)if(old.startsWith('watch:'))socket.leave(old)
-        socket.join('watch:'+parsed.data)
+        const snapshot = await db.read(parsed.data, uid)
+        if (!snapshot.spectator || !socket.connected) return respond(false)
+        for (const old of socket.rooms) if (old.startsWith('watch:')) socket.leave(old)
+        socket.join('watch:' + parsed.data)
         respond(true)
-      }catch{respond(false)}
+      } catch {
+        respond(false)
+      }
     })
     db.online.add(uid)
     const update = () =>
