@@ -88,7 +88,7 @@ export function App() {
         {home && (home.loggedIn ? <span className="me-name">{home.name}</span> : <a className="tbn login" href="/">登录</a>)}
       </header>
       <main id="main">
-        {!home ? <div className="void"><p>{homeError||'正在打开书架…'}</p>{homeError&&<button className="btn" onClick={loadHome}>重新连接</button>}</div> : code
+        {!home ? <div className="void"><p>{homeError||'正在打开书架…'}</p>{homeError&&<button className="btn" onClick={loadHome}>重新连接</button>}</div> : !home.loggedIn ? <div className="void"><h1>登录后入座</h1><p>请先用 Kotobit 账号登录，再回到游戏桌。</p><a className="btn" href="/kotobit/">去登录</a><button className="link" onClick={loadHome}>我已登录，继续</button></div> : code
           ? <RoomPage key={code} code={code} homeName={home?.name ?? ''} setWhere={setWhere} onError={showError} />
           : <Library home={home} error={homeError} onRetry={loadHome} />}
       </main>

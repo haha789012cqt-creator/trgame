@@ -92,6 +92,7 @@ export class Store {
     this.pool.on('error', () => console.error('数据库空闲连接已断开'))
   }
   async home(person: Identity): Promise<Home> {
+    if(!person.loggedIn)return {catalog,name:'',loggedIn:false,rooms:[],ai:false}
     const { rows } = await this.pool.query(
       "SELECT code,story,state->>'phase' AS phase,state->>'elapsed' AS elapsed FROM rooms WHERE roster @> ARRAY[$1]::text[] ORDER BY updated_at DESC LIMIT 24",
       [person.uid],
@@ -130,6 +131,7 @@ export class Store {
     }
   }
   async execute(uid: string, input: Input) {
+    ensure(uid,'请先登录',401)
     const { requestId, type } = input
     const startedAt = Date.now()
     audit('command', { verb: type, round: input.round, free: !!input.text && type === 'submit' })

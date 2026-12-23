@@ -31,7 +31,7 @@ function JoinForm() {
         />
         <button className="btn alt">进入房间</button>
       </form>
-      <p className={`sub ${msg ? 'err' : ''}`} role={msg ? 'alert' : undefined}>{msg || '不用注册，填个昵称就能坐下。'}</p>
+      <p className={`sub ${msg ? 'err' : ''}`} role={msg ? 'alert' : undefined}>{msg || '输入朋友分享的六位房间码。'}</p>
     </section>
   );
 }

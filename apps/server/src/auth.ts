@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { ensure, GameError } from '../../../packages/game-core/src/error.js'
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 export type Identity = { uid: string; name: string; loggedIn: boolean }
@@ -9,7 +9,7 @@ function cookie(raw: string, name: string) {
     .find((p) => p.startsWith(name + '='))
     ?.slice(name.length + 1)
 }
-export async function identity(raw: string, set?: (value: string) => void): Promise<Identity> {
+export async function identity(raw: string): Promise<Identity> {
   const kt = cookie(raw, 'kotobit_session')
   const base = process.env.IDENTITY_URL
   if (kt && base) {
@@ -30,16 +30,5 @@ export async function identity(raw: string, set?: (value: string) => void): Prom
       loggedIn: true,
     }
   }
-  let v = cookie(raw, 'trgame_guest')
-  if (!v || !/^\w{64}$/.test(v)) {
-    ensure(set, '请重新载入页面', 401)
-    v = randomBytes(32).toString('hex')
-    set(
-      'trgame_guest=' +
-        v +
-        '; Max-Age=2592000; HttpOnly; SameSite=Lax; Path=/' +
-        (process.env.NODE_ENV === 'production' ? '; Secure' : ''),
-    )
-  }
-  return { uid: hash('guest:' + v), name: '', loggedIn: false }
+  return {uid:'', name:'', loggedIn:false}
 }

@@ -33,10 +33,9 @@ test('separate anonymous session and reusable identity, fail closed on 401', asy
   const addr = mock.address()
   assert.ok(addr && typeof addr === 'object')
   process.env.IDENTITY_URL = 'http://127.0.0.1:' + addr.port
-  let cookie = ''
-  const guest = await identity('', (x) => {
-    cookie = x.split(';')[0]
-  })
+  const cookie = 'trgame_guest='+'a'.repeat(64)
+  const guest = await identity(cookie)
+  assert.ok(!guest.uid&&!guest.loggedIn)
   const account = await identity(cookie + '; kotobit_session=' + token)
   assert.equal(account.name, '小树')
   assert.equal(Object.keys(account).length, 3)

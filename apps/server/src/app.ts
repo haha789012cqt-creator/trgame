@@ -67,11 +67,13 @@ export async function serve(port: number) {
   ensure(origin || process.env.NODE_ENV !== 'production', '请配置站点来源')
   const same = (value?: string) =>
     !!value && (origin ? origin === value : /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(value))
-  const who = async (r: Request, res: Response) => {
+  const who = async (r: Request, res: Response, publicView=false) => {
     res.setHeader('Cache-Control', 'no-store')
     if (r.method === 'POST')
       ensure(same(r.headers.origin) && r.is('application/json'), '请从本站提交', 403)
-    return identity(r.headers.cookie || '', (v) => res.setHeader('Set-Cookie', v))
+    const user=await identity(r.headers.cookie || '')
+    ensure(publicView || user.loggedIn,'请先登录后再进入房间',401)
+    return user
   }
   @Controller('api')
   class Rooms {
@@ -80,7 +82,7 @@ export async function serve(port: number) {
       return { ok: true }
     }
     @Get('home') async home(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
-      return db.home(await who(r, res))
+      return db.home(await who(r, res, true))
     }
     @Get('rooms/:code') async read(
       @Req() r: Request,
@@ -133,7 +135,9 @@ export async function serve(port: number) {
   }
   io.use(async (socket, next) => {
     try {
-      socket.data.uid = (await identity(socket.request.headers.cookie || '')).uid
+      const user=await identity(socket.request.headers.cookie || '')
+      ensure(user.loggedIn,'请先登录',401)
+      socket.data.uid = user.uid
       next()
     } catch {
       next(new Error('请重新验证身份'))
