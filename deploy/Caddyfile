@@ -1,0 +1,59 @@
+{
+  default_sni {$PUBLIC_HOST}
+  admin off
+  auto_https disable_redirects
+}
+https://{$PUBLIC_HOST} {
+  tls {
+    issuer acme {
+      dir https://acme-v02.api.letsencrypt.org/directory
+      profile shortlived
+      disable_http_challenge
+    }
+  }
+  encode zstd gzip
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy same-origin
+    X-Frame-Options SAMEORIGIN
+  }
+  @firstParty path / /portal/* /trgame/* /kotobit/
+  header @firstParty Content-Security-Policy "default-src 'self'; connect-src 'self' wss://{$PUBLIC_HOST}; frame-ancestors 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'"
+  redir /trgame /trgame/ 308
+  redir /kotobit /kotobit/ 308
+  redir /kotobit/app /kotobit/app/ 308
+  @game path /trgame/api /trgame/api/* /trgame/socket.io /trgame/socket.io/*
+  handle @game {
+    uri strip_prefix /trgame
+    reverse_proxy 127.0.0.1:8120
+  }
+  handle_path /trgame/* {
+    root * /opt/trgame/current/apps/web/dist
+    header Cache-Control "no-cache"
+    file_server
+  }
+  handle / {
+    root * /opt/trgame/current/apps/portal
+    header Cache-Control "no-cache"
+    file_server
+  }
+  handle /kotobit/ {
+    root * /opt/trgame/current/apps/portal
+    rewrite * /kotobit.html
+    header Cache-Control "no-cache"
+    file_server
+  }
+  handle_path /portal/* {
+    root * /opt/trgame/current/apps/portal
+    header Cache-Control "no-cache"
+    file_server
+  }
+  handle_path /kotobit/app/* {
+    reverse_proxy {$KOTOBIT_UPSTREAM}
+  }
+  handle {
+    reverse_proxy {$KOTOBIT_UPSTREAM} {
+      header_down Set-Cookie "(?i)^(kotobit_session=.*)$" "$1; Secure"
+    }
+  }
+}

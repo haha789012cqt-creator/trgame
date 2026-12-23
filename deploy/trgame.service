@@ -1,0 +1,23 @@
+[Unit]
+Description=TR Game HTTP and Socket.IO
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=trgame
+Group=trgame
+EnvironmentFile=/opt/trgame/runtime.env
+WorkingDirectory=/opt/trgame/current
+ExecStart=/opt/trgame/bin/node --max-old-space-size=192 dist/apps/server/src/main.js
+Restart=on-failure
+RestartSec=4
+MemoryMax=320M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
