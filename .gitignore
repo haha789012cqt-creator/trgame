@@ -1,0 +1,38 @@
+# OS, editor, dependencies and build output
+.DS_Store
+.idea/
+.vscode/
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
+*.log
+playwright-report/
+test-results/
+
+# Host-specific configuration, keys and runtime data
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+.local/
+.claude/settings.local.json
+.mcp.json
+*.key
+*.pem
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.db-*
+*.dump
+backups/
+runtime/
+
+# Public repository. Keep private play materials and offline demos local.
+docs/*-GM.md
+docs/网页原型/
+scenarios/private/
