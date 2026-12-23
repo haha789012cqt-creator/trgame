@@ -1,8 +1,57 @@
-*{box-sizing:border-box}
-body{display:flex;flex-direction:column;height:100dvh;margin:0;background:#fafafa}
-.switch{display:flex;align-items:center;gap:clamp(12px,3vw,28px);padding:0 14px;min-height:44px;color:#211a4d;background:#eae9f3;border-bottom:1px solid #bdb8d8;font:600 14px system-ui,sans-serif}
-a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:none}
-a:hover{text-decoration:underline}span{border-bottom:3px solid #f2c230;line-height:38px}
-#direct{margin-left:auto;font-weight:400;font-size:12px}
-iframe{display:block;flex:1;width:100%;min-height:0;border:0}
-@media(max-width:345px){.switch{padding:0 9px;gap:10px;font-size:13px}}
+* { box-sizing:border-box }
+html, body { margin:0; height:100%; overflow:hidden }
+body {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+  height:100vh;
+  height:100dvh;
+  background:#fafafa;
+}
+.switch {
+  display:flex;
+  align-items:center;
+  gap:clamp(12px,3vw,28px);
+  padding:max(5px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 5px max(14px,env(safe-area-inset-left));
+  color:#211a4d;
+  background:#eae9f3;
+  border-bottom:1px solid #bdb8d8;
+  font:600 14px/1.3 system-ui,sans-serif;
+  white-space:nowrap;
+}
+a {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  color:inherit;
+  text-decoration:none;
+  touch-action:manipulation;
+}
+a:hover { text-decoration:underline }
+a:focus-visible { outline:3px solid #3a2db4; outline-offset:2px }
+.home {
+  padding:0 12px;
+  gap:5px;
+  background:#211a4d;
+  color:#fff;
+  border-radius:5px;
+}
+.home:active { background:#3a2db4 }
+[aria-current] { border-bottom:3px solid #f2c230; line-height:32px }
+#direct { margin-left:auto; font-weight:400; font-size:13px }
+iframe { display:block; width:100%; height:100%; min-width:0; min-height:0; border:0 }
+@media (max-width:700px), (max-height:500px) {
+  .switch {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    gap:6px;
+    padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));
+  }
+  .home { justify-self:start; padding:0 8px }
+  .game { justify-self:end; padding-inline:5px }
+  #direct { display:none }
+}
+@media (max-width:340px) {
+  .switch { font-size:13px }
+  .home { padding:0 6px; gap:2px }
+}
