@@ -81,7 +81,7 @@ interface Die { v: number; tens: boolean; out: boolean; tx: number; ty: number; 
 interface Drop { x: number; y: number; vx: number; vy: number; r: number; l: number; c: string }
 
 /** 自己的检定：树脂骰从屏幕右下抛进来，落在判定条上方。点一下跳过 */
-export function DiceTable({ roll, who, onDone }: { roll: Roll; who: string; onDone: () => void }) {
+export function DiceTable({ roll, who, onDone, onFast }: { roll: Roll; who: string; onDone: () => void; onFast: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pit = useRef<HTMLDivElement>(null);
@@ -114,6 +114,7 @@ export function DiceTable({ roll, who, onDone }: { roll: Roll; who: string; onDo
     const landed = new Promise<void>(res => { land = res; });
     const wait = (ms: number) => new Promise<void>(res => { window.setTimeout(res, ms); });
     skip.current = false;
+    let hurried = false; // 跳过后结果只停一瞬，不用再点第二下
     setStep(0);
     Snd.dice(6 + dice.length);
     const t0 = performance.now();
@@ -170,8 +171,10 @@ export function DiceTable({ roll, who, onDone }: { roll: Roll; who: string; onDo
 
     const play = async () => {
       await landed; if (!alive) return;
+      hurried = skip.current;
       setStep(1);
       await wait(skip.current || still ? 60 : 620); if (!alive) return;
+      hurried ||= skip.current;
       setStep(2);
       Snd.stamp();
       window.setTimeout(() => { if (alive) { if (roll.success) Snd.win(); else Snd.lose(); } }, 130);
@@ -180,7 +183,7 @@ export function DiceTable({ roll, who, onDone }: { roll: Roll; who: string; onDo
         drops.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7, r: 1.5 + Math.random() ** 3 * 13, l: 0.8 + Math.random() * 0.4, c: Math.random() < 0.5 ? '#F2A900' : '#4B3BD0' });
       }
       if (roll.level === 'fumble' && !still) { crack = 1; spill(); }
-      const hold = roll.level === 'crit' || roll.level === 'fumble' ? 1900 : 1150;
+      const hold = hurried ? 480 : roll.level === 'crit' || roll.level === 'fumble' ? 1900 : 1150;
       skip.current = false;
       for (let i = 0; i < hold && !skip.current; i += 60) { await wait(60); if (!alive) return; }
       root.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
@@ -189,7 +192,7 @@ export function DiceTable({ roll, who, onDone }: { roll: Roll; who: string; onDo
     };
     raf = requestAnimationFrame(frame);
     void play();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); skip.current = true; } };
+    const key = (e: KeyboardEvent) => { if (e.target instanceof Element && root.current?.contains(e.target)) return; if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); skip.current = true; } };
     window.addEventListener('keydown', key);
     return () => { alive = false; cancelAnimationFrame(raf); window.removeEventListener('keydown', key); };
     // 每次检定只演一遍，刷新数据不应重新掷
@@ -204,7 +207,7 @@ export function DiceTable({ roll, who, onDone }: { roll: Roll; who: string; onDo
         <div className="pit" ref={pit} />
         <RollBar skill={roll.skill} at={step > 0 ? roll.value - 0.5 : undefined} />
         <div className="res" aria-live="assertive">{step > 1 && <><strong>{two(roll.value)}</strong><Stamp roll={roll} /></>}</div>
-        <p className="skip">点一下跳过</p>
+        <p className="skip"><button type="button">跳过这次</button><button type="button" onClick={e => { e.stopPropagation(); onFast(); }}>以后直接看结果</button></p>
       </div>
     </div>
   );

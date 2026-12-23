@@ -38,11 +38,13 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
     if (!alive.current || !next || next.code !== code) return;
     setState(s => {
       const prev = s.room;
-      // 过期的响应不能盖掉更新的版本
-      if (prev && (next.version < prev.version || (next.version === prev.version && from < s.seq))) return s.offline ? { ...s, offline: false } : s;
+      // 过期的响应不能盖掉更新的版本；玩家和观战两种视角之间切换时只看请求先后
+      const turned = !!prev && !!prev.spectator !== !!next.spectator;
+      if (prev && turned && from < s.seq) return s;
+      if (prev && !turned && (next.version < prev.version || (next.version === prev.version && from < s.seq))) return s.offline ? { ...s, offline: false } : s;
       let quiet = s.quiet;
-      if (!prev || quietly) {
-        const had = new Set(prev?.feed.map(lineKey));
+      if (!prev || turned || quietly) {
+        const had = new Set(turned ? [] : prev?.feed.map(lineKey));
         quiet = new Set([...quiet, ...next.feed.map(lineKey).filter(k => !had.has(k))]);
       }
       return { status: 'ready', room: next, seq: from, quiet, message: '', offline: false };
@@ -81,11 +83,17 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
 
   /* 进房之后再连，握手时才带得上房间身份 */
   const seated = state.status === 'ready';
+  const watching = !!state.room?.spectator;
   useEffect(() => {
     if (!seated) return;
     const socket = io({ path: '/trgame/socket.io/', withCredentials: true, forceNew: true });
     let dropped = false;
-    socket.on('connect', () => { if (dropped) quietNext.current = true; dropped = false; void refresh(); });
+    socket.on('connect', () => {
+      if (watching) socket.emit('watch', code); // 每次重连都要重新登记，之后再补取一次
+      if (dropped) quietNext.current = true;
+      dropped = false;
+      void refresh();
+    });
     socket.on('disconnect', () => { dropped = true; });
     socket.on('changed', () => void refresh());
     const timer = window.setInterval(() => void refresh(), POLL_MS);
@@ -98,7 +106,7 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
     };
-  }, [seated, refresh]);
+  }, [seated, watching, code, refresh]);
 
   const run = useCallback(async (key: string, work: () => Promise<void>) => {
     if (running.current.has(key)) return false;
@@ -108,7 +116,8 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       await work();
       return true;
     } catch (e) {
-      if (alive.current) { report.current(messageOf(e), key); void refresh(); }
+      // 登录失效由 App 统一接管；加入时恰好满员，重取一次就会变成观战
+      if (alive.current && !(e instanceof ApiError && e.status === 401)) { report.current(messageOf(e), key); void refresh(); }
       return false;
     } finally {
       running.current.delete(key);

@@ -1,13 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { get, messageOf } from './api';
+import { get, logout, messageOf, onAuthLost } from './api';
 import type { Home } from './contract';
 import { Library } from './Library';
+import { Login } from './Login';
 import { roomFromHash, type Where } from './nav';
 import { readPref, writePref } from './prefs';
 import { RoomPage } from './RoomPage';
 import { Snd } from './sound';
-import { STORIES, loadCatalog } from './stories';
-import { vars } from './ui';
+import { STORIES, loadCatalog, storyOf } from './stories';
+import { Modal, vars } from './ui';
+
+function LogoutDialog({ onClose }: { onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const leave = async () => {
+    setBusy(true); setError('');
+    try {
+      await logout();
+      writePref('signed-out', String(Date.now())); // 其他标签页监听到后一起重载
+      location.reload();
+    } catch (e) { setError(messageOf(e)); setBusy(false); }
+  };
+  return (
+    <Modal label="退出登录" onClose={onClose}>
+      <div className="box">
+        <h2>要退出登录吗？</h2>
+        <p>Kotobit 也会一起退出。没打完的局会保留，登录后可以接着玩。</p>
+        {error && <p className="err" role="alert">{error}</p>}
+        <div className="row">
+          <button type="button" className="btn" disabled={busy} onClick={() => void leave()}>{busy ? '正在退出' : '退出登录'}</button>
+          <button type="button" className="btn alt" disabled={busy} autoFocus onClick={onClose}>留下</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export function App() {
   const [code, setCode] = useState(roomFromHash);
@@ -17,28 +44,53 @@ export function App() {
   const [dark, setDark] = useState(() => readPref('theme') === 'dark');
   const [sound, setSound] = useState(Snd.on);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const toastId = useRef(0);
+  const homeTurn = useRef(0);
 
   const loadHome = useCallback(async () => {
-    try { setHome(loadCatalog(await get<Home>('/home'))); setHomeError(''); } catch (e) { setHomeError(messageOf(e)); }
+    const turn = ++homeTurn.current;
+    try {
+      const next = loadCatalog(await get<Home>('/home'));
+      if (turn !== homeTurn.current) return;
+      setHome(next); setHomeError('');
+      if (next.loggedIn) setExpired(false);
+    } catch (e) { if (turn === homeTurn.current) setHomeError(messageOf(e)); }
   }, []);
+
+  /* 登录失效：作废在途的旧响应，卸下房间页，屏幕上不留任何对局内容 */
+  useEffect(() => onAuthLost(() => {
+    homeTurn.current++;
+    setExpired(true); setHome(null); setHomeError(''); setToast(null); setLeaving(false);
+  }), []);
   const showError = useCallback((text: string) => setToast({ id: ++toastId.current, text }), []);
 
   useEffect(() => {
     const change = () => { setCode(roomFromHash()); setToast(null); window.scrollTo(0, 0); };
     const wake = () => Snd.init();
-    const accountChanged = (e: StorageEvent) => {if(e.key==='trgame:signed-out')location.reload();};
+    const accountChanged = (e: StorageEvent) => {
+      if (e.key === 'trgame:signed-out') location.reload();
+      if (e.key === 'trgame:signed-in') void loadHome();
+    };
+    // 在主站或 Kotobit 退出不会发通知，回到这个标签页时核对一次
+    const back = () => { if (!document.hidden) void loadHome(); };
+    const restored = (e: PageTransitionEvent) => { if (e.persisted) location.reload(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', restored);
     window.addEventListener('storage',accountChanged);
     window.addEventListener('hashchange', change);
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
     return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('pageshow', restored);
       window.removeEventListener('hashchange', change);
       window.removeEventListener('storage',accountChanged);
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('keydown', wake);
     };
-  }, []);
+  }, [loadHome]);
 
   // iOS also changes visualViewport without resizing the layout when a keyboard opens.
   useEffect(() => {
@@ -47,12 +99,17 @@ export function App() {
       if (!vv || vv.scale !== 1) return;
       document.documentElement.style.setProperty('--visible-h', vv.height+'px');
       document.documentElement.style.setProperty('--visible-top', vv.offsetTop+'px');
+      // iOS 弹出键盘不触发 max-height 媒体查询，用类名补上
+      document.documentElement.classList.toggle('short', vv.height < 540);
     };
     fit();
     vv?.addEventListener('resize', fit);
     vv?.addEventListener('scroll', fit);
     return () => {vv?.removeEventListener('resize', fit);vv?.removeEventListener('scroll', fit);};
   }, []);
+
+  const signedIn = !!home?.loggedIn;
+  const guest = expired || (!!home && !signedIn);
 
   // 每次回到书架都重取续玩列表
   useEffect(() => {
@@ -64,9 +121,12 @@ export function App() {
     document.documentElement.classList.toggle('dark', dark);
     writePref('theme', dark ? 'dark' : 'light');
   }, [dark]);
-  useEffect(() => {
-    document.title = where.story ? `${STORIES[where.story].title} · TR Game` : 'TR Game';
-  }, [where.story]);
+  // 页面开着时新上架的剧本：重取一次目录
+  useEffect(() => { if (where.story && !STORIES[where.story]) void loadHome(); }, [where.story, loadHome]);
+  // 退出后不在标题和顶栏留下上一局的名字
+  useEffect(() => { if (guest) setWhere({ page: 'library' }); }, [guest]);
+  const title = where.story ? storyOf(where.story).title : '';
+  useEffect(() => { document.title = title ? `${title} · TR Game` : 'TR Game'; }, [title]);
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 6000);
@@ -74,24 +134,27 @@ export function App() {
   }, [toast]);
 
   return (
-    <div className="app" data-page={where.page} style={vars({ '--spot': STORIES[where.story ?? 'train']?.spot ?? '#F2C230' })}>
+    <div className="app" data-page={guest ? 'login' : where.page} style={vars({ '--spot': where.story ? storyOf(where.story).spot : '#F2C230' })}>
       <header id="top">
         <a href="#/" className="logo">TR Game</a>
         <nav id="nav" aria-label="主导航">
           <a href="/">主站</a>
-          <a href="#/" aria-current={code ? undefined : 'page'}>剧本库</a>
+          {!guest && <a href="#/" aria-current={code ? undefined : 'page'}>剧本库</a>}
         </nav>
-        {where.story && where.code && <div id="where">{STORIES[where.story].title}<span>房间 {where.code}</span></div>}
+        {!guest && title && where.code && <div id="where">{title}<span>房间 {where.code}{where.watching && '，观战'}</span></div>}
         <div className="grow" />
         <button type="button" className="tbn" onClick={() => setDark(d => !d)}>{dark ? '浅色' : '深色'}</button>
         <button type="button" className="tbn" onClick={() => { Snd.set(!sound); setSound(!sound); }}>{sound ? '声音开' : '声音关'}</button>
-        {home && (home.loggedIn ? <span className="me-name">{home.name}</span> : <a className="tbn login" href="/">登录</a>)}
+        {signedIn && home && <><span className="me-name">{home.name}</span><button type="button" className="tbn" onClick={() => setLeaving(true)}>退出</button></>}
       </header>
       <main id="main">
-        {!home ? <div className="void"><p>{homeError||'正在打开书架…'}</p>{homeError&&<button className="btn" onClick={loadHome}>重新连接</button>}</div> : !home.loggedIn ? <div className="void"><h1>登录后入座</h1><p>请先用 Kotobit 账号登录，再回到游戏桌。</p><a className="btn" href="/kotobit/">去登录</a><button className="link" onClick={loadHome}>我已登录，继续</button></div> : code
-          ? <RoomPage key={code} code={code} homeName={home?.name ?? ''} setWhere={setWhere} onError={showError} />
-          : <Library home={home} error={homeError} onRetry={loadHome} />}
+        {guest ? <Login code={code} expired={expired} />
+          : !home ? <div className="void"><p>{homeError || '正在打开书架…'}</p>{homeError && <button type="button" className="btn" onClick={() => void loadHome()}>重新连接</button>}</div>
+          // 换了账号也要整页重来，不沿用上一个人的视角
+          : code ? <RoomPage key={`${home.name}:${code}`} code={code} homeName={home.name} setWhere={setWhere} onError={showError} />
+          : <Library home={home} error={homeError} onRetry={() => void loadHome()} />}
       </main>
+      {leaving && <LogoutDialog onClose={() => setLeaving(false)} />}
       {toast && <div className="toast" role="alert" key={toast.id}><span>{toast.text}</span><button type="button" onClick={() => setToast(null)}>知道了</button></div>}
     </div>
   );

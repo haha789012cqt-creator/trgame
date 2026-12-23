@@ -54,7 +54,7 @@
  .app[data-page=table]{height:var(--visible-h,100dvh);position:fixed;top:var(--visible-top,0);left:0;right:0}
  #dock .cmp{bottom:-12px}
  #dock .cmp textarea{font-size:16px;min-height:46px}
- #dock:has(textarea:focus) .slips,#dock:has(textarea:focus) .expand-options{display:none}
+  .short #dock:has(textarea:focus) .slips,.short #dock:has(textarea:focus) .expand-options{display:none}
  .tl .mem .letter-badge{display:grid}
  .slip,.tn button,.tabs button,.chip{min-height:44px}
  #dock .slips{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -85,7 +85,7 @@
   .slips .slip span{font-size:12px}
   #dock .cmp{margin-top:6px;padding-block:4px}
   #dock .cmp textarea{padding:8px;line-height:1.45;height:46px}
-  #dock .cmp textarea:focus{height:66px}
+  .short #dock .cmp textarea:focus{height:66px}
   .dh h2{font-size:16px}
   .dh{gap:9px}
   .expand-options{font-size:14px;padding:6px 12px;min-height:38px}
@@ -117,4 +117,73 @@
  #code{min-width:0;width:min(155px,48vw)}
  .cont h1{font-size:19px}.cont .q{font-size:17px}
  .cont .btn{font-size:14px;padding-inline:10px}
+}
+
+/* ===== 登录 ===== */
+.door{min-height:calc(100dvh - 54px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.door-print{position:relative;overflow:hidden;background:#2b2175;color:#f4f2ec;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:clamp(24px,4.5vw,64px)}
+.door-print:before{content:"";position:absolute;width:min(62vh,78%);aspect-ratio:1;border-radius:50%;top:-9%;right:-12%;background:radial-gradient(circle,#f2c230 2.600px,transparent 3px) 0 0/9px 9px,rgba(242,194,48,.16)}
+.door-print strong{position:relative;font:900 clamp(68px,10.5vw,158px)/.88 var(--sans);letter-spacing:-.035em;text-shadow:.055em .045em 0 #f2c230}
+.door-print span{position:relative;font-weight:700;font-size:18px}
+.door-form{align-self:center;justify-self:center;width:min(390px,100%);padding:32px 22px;display:grid;gap:17px}
+.door-form h1{font-size:30px;font-weight:900}.door-form .btn{padding-block:12px;text-align:center}.door-form .fld input{width:100%;min-height:46px}
+.door-form .sub{margin-top:-6px}.door-form .btn+.sub{margin:0}.door-code{font:600 21px/1 var(--num);letter-spacing:.06em;color:var(--ink)}
+.secret-in{display:grid;grid-template-columns:minmax(0,1fr) auto}.secret-in input{border-right:0}.secret-in button{border:1.5px solid var(--ink2);padding:0 14px;font-weight:500;border-radius:0 2px 2px 0;background:var(--sheet)}
+
+/* ===== 观战 ===== */
+.watching{flex:none;background:var(--deep);border-bottom:2px solid var(--ink);padding:5px 26px;font-size:14px;color:var(--ink2)}.watching b{background:var(--ink);color:var(--paper);padding:1px 9px;margin-right:10px}
+.waitroom{width:min(560px,100%);margin:0 auto;padding:44px 22px 60px;display:grid;gap:13px;justify-items:start;overflow:auto}.waitroom h1{font-size:32px;font-weight:900}.waitroom h2{font-size:17px;margin-top:14px}.waitroom .mem{width:100%}
+.range{font-weight:700;color:var(--ink)!important}
+.tr h2{font-size:18px}
+@media(min-width:1000px){.tb.watch{grid-template-columns:262px minmax(0,1fr)}.tb.watch .tr{display:none}}
+
+/* ===== 生命与战斗 ===== */
+.hpbar{display:block;height:7px;border:1.5px solid var(--ink);background:linear-gradient(90deg,var(--ok) calc(var(--r)*100%),transparent 0),var(--sheet)}
+.hpbar.low{background:linear-gradient(90deg,var(--red) calc(var(--r)*100%),transparent 0),var(--sheet)}
+.tl .mem .hpbar{grid-column:2/-1}.mem .hpn{font-size:12.500px}
+.party li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:11px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.party .bu,.party .nobody{width:40px;height:40px;border:1.5px solid var(--ink)}.party b{display:block;line-height:1.35;overflow-wrap:anywhere}.party small{font-weight:400;font-size:12.500px;color:var(--ink2);margin-left:6px}.party span{font-size:13px;color:var(--ink2)}.party .hpbar{margin-top:3px}.party em{font:600 20px/1 var(--num)}.party .off{opacity:.55}
+.battle{flex:none;display:grid;grid-template-columns:auto minmax(110px,1fr);gap:3px 20px;align-items:center;background:#2b2175;color:#f4f2ec;padding:10px 26px;border-bottom:2px solid var(--ink)}
+.battle .foe{display:flex;align-items:baseline;gap:11px;min-width:0}.battle .foe b{font-size:18px;font-weight:900;overflow-wrap:anywhere}.battle .foe span{font-size:13px;opacity:.82;white-space:nowrap}
+.battle .foe-hp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}.battle .hpbar{height:11px;border-color:#f4f2ec;background:linear-gradient(90deg,var(--spot) calc(var(--r)*100%),transparent 0)}.battle em{font:600 20px/1 var(--num)}
+.battle p{grid-column:1/-1;font-size:14.500px;line-height:1.5;overflow-wrap:anywhere}.battle small{background:var(--spot);color:#211a4d;font-weight:700;font-size:12.500px;padding:1px 7px;margin-right:9px}
+.hp small{font-size:.6em;color:var(--ink2)}.cs>.hpbar{margin-top:10px}
+.bag{display:flex;flex-wrap:wrap;gap:6px}.bag li{border:1.5px solid var(--ink2);padding:2px 9px;font-size:14px;overflow-wrap:anywhere}
+.grown div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);font-size:14.500px}.grown dd{font:600 19px/1.4 var(--num);color:var(--ok)}
+.dice-pref{margin-top:18px;color:var(--ink2);padding:6px 0}.on-phone{display:none}
+.rtc .skip{display:flex;justify-content:center;gap:20px}.rtc .skip button{text-decoration:underline;text-underline-offset:3px;padding:6px 4px;min-height:32px}
+
+/* ===== 手机上的行动条 ===== */
+.dh-side{display:flex;align-items:center;gap:12px;flex:none}.fold{font-size:14px;font-weight:700;color:var(--key);text-decoration:underline;text-underline-offset:3px;white-space:nowrap;padding:4px 0}
+#dock.slim{overflow:hidden}
+.unfold{width:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-height:46px;background:var(--key);color:var(--keyfg);font-size:16px}.unfold span{font-size:13px;opacity:.88}
+@media(max-width:999px){
+  .door{min-height:0;grid-template-columns:1fr}.door-print{flex-direction:row;align-items:flex-end;justify-content:space-between;padding:22px 20px}.door-print strong{font-size:54px}.door-print:before{width:210px;top:-60px;right:-40px}.door-print span{display:none}
+  .door-form{padding:26px 20px 40px;justify-self:center}.door-form h1{font-size:25px}
+  #dock.slim{padding:7px 12px}#dock.slim .busy{min-height:34px;font-size:14px}
+  .fold{min-height:36px}
+  .watching{padding:4px 14px;font-size:13px}.waitroom{padding-top:26px}.waitroom h1{font-size:26px}
+  .tl .mem .hpbar{height:6px;margin-top:3px;border-width:1px}.on-phone{display:block}
+  .battle{padding:7px 14px 8px;gap:2px 14px}.battle .foe b{font-size:16px}.battle p{font-size:13.500px;line-height:1.42}.battle em{font-size:18px}
+  .app[data-page=table] .tr{min-height:0}
+}
+@media(max-width:480px){.me-name{display:none}#top .logo{font-size:18px}}
+/* 键盘弹出或横屏手机：先保证正文和输入框 */
+@media(max-width:999px){
+  .short .app[data-page=table] #top,.short .app[data-page=table] .watching{display:none}
+  .short .tb:has(textarea:focus,.inl input:focus) .tl,.short .tb:has(textarea:focus,.inl input:focus) .tn{display:none}
+  .short .tb:has(textarea:focus) .battle p{display:none}
+  .short #dock{max-height:70%;padding-block:6px}.short #dock .cmp{bottom:-6px;margin-top:2px}
+  .short .rtc{padding:8px 14px}.short .pit{height:92px}.short .rtc .res{height:52px;margin-top:2px}.short .rtc .res strong{font-size:44px}
+}
+@media(max-height:540px){.rtc{padding:8px 14px}.pit{height:92px}.rtc .res{height:52px;margin-top:2px}.rtc .res strong{font-size:44px}}
+/* 长篇使用连续刻度。手机阅读提示单独占位，避免压住正文 */
+.clk progress{display:block;appearance:none;background:var(--sheet);border:1.5px solid var(--ink);width:100%;height:12px;margin-top:7px;color:var(--spot)}
+.clk progress::-webkit-progress-bar{background:var(--sheet)}
+.clk progress::-webkit-progress-value{background:var(--spot)}
+.clk progress::-moz-progress-bar{background:var(--spot)}
+@media(max-width:999px){
+  .clk progress{width:84px;height:8px;margin-top:4px}
+  .tc .fresh{margin:0;flex:none;align-self:stretch;text-align:center;background:var(--deep);color:var(--key);font-size:13px;min-height:34px;box-shadow:none}
+  .tc:has(textarea:focus) .fresh{display:none}
+  .tc .fold{min-height:40px}
 }

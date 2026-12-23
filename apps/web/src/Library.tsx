@@ -5,7 +5,7 @@ import type { Home, Room, Story } from './contract';
 import { goRoom } from './nav';
 import { readPref, writePref } from './prefs';
 import { Snd } from './sound';
-import { STORIES } from './stories';
+import { factsOf, storyOf } from './stories';
 import { Modal, vars } from './ui';
 
 export const NICK_MAX = 12;
@@ -31,13 +31,13 @@ function JoinForm() {
         />
         <button className="btn alt">进入房间</button>
       </form>
-      <p className={`sub ${msg ? 'err' : ''}`} role={msg ? 'alert' : undefined}>{msg || '输入朋友分享的六位房间码。'}</p>
+      <p className={`sub ${msg ? 'err' : ''}`} role={msg ? 'alert' : undefined}>{msg || '坐满或已经开局的房间，可以进去观战。'}</p>
     </section>
   );
 }
 
 function Book({ story, homeName, onClose }: { story: Story; homeName: string; onClose: () => void }) {
-  const s = STORIES[story];
+  const s = storyOf(story);
   const [nick, setNick] = useState(() => defaultNick(homeName));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -62,7 +62,7 @@ function Book({ story, homeName, onClose }: { story: Story; homeName: string; on
         <div className="leaf"><Cover story={story} /></div>
         <form className="page" onSubmit={create}>
           <h2>{s.title}</h2>
-          <p className="sub">{s.playersLabel}，{s.genre}，{s.time}</p>
+          <p className="sub">{factsOf(s)}</p>
           <div className="intro">{s.intro.map(p => <p key={p}>{p}</p>)}</div>
           <p className="sub">自定义行动可能由 AI 理解，房间聊天和私聊不发送给模型。</p>
           <ul className="ticks">{s.rules.map(r => <li key={r}>{r}</li>)}</ul>
@@ -93,7 +93,7 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
           <div className="cpic"><Cover story={last.story} /></div>
           <div>
             <h1>{last.phase === 'end' ? '上次的结局' : '接着上次的地方'}</h1>
-            <p className="q">《{last.title || STORIES[last.story].title}》</p>
+            <p className="q">《{last.title || storyOf(last.story).title}》</p>
             <p className="sub">房间 {last.code}，{phaseText(last)}</p>
             <button type="button" className="btn" onClick={() => goRoom(last.code)}>{last.phase === 'end' ? '看复盘' : last.phase === 'lobby' ? '回到房间' : '回到桌边'}</button>
           </div>
@@ -105,7 +105,7 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
             <h1>找个剧本，坐下来跑一局</h1>
             {error
               ? <><p className="err" role="alert">{error}</p><button type="button" className="btn" onClick={onRetry}>重新连接</button></>
-              : <><p className="q">{home?.ai ? "和朋友开一桌，或独自走进故事。" : "选好角色就能开始，支持单人冒险和四人合作。"}</p><button type="button" className="btn" onClick={() => { Snd.tap(); setOpen(featured); }}>翻开《{STORIES[featured].title}》</button></>}
+              : <><p className="q">{home?.ai ? "和朋友开一桌，或独自走进故事。" : "选好角色就能开始，一个人或几个朋友都行。"}</p><button type="button" className="btn" onClick={() => { Snd.tap(); setOpen(featured); }}>翻开《{storyOf(featured).title}》</button></>}
           </div>
         </section>
       )}
@@ -114,7 +114,7 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
         <section className="more">
           <h2>其他房间</h2>
           <ul>{rest.map(r => (
-            <li key={r.code}><button type="button" onClick={() => goRoom(r.code)}><b>{r.title || STORIES[r.story].title}</b><span>{phaseText(r)}</span><i>{r.code}</i></button></li>
+            <li key={r.code}><button type="button" onClick={() => goRoom(r.code)}><b>{r.title || storyOf(r.story).title}</b><span>{phaseText(r)}</span><i>{r.code}</i></button></li>
           ))}</ul>
         </section>
       )}
@@ -124,9 +124,9 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
           {ids.map(id => (
             <button type="button" className="book" key={id} onClick={() => { Snd.tap(); setOpen(id); }}>
               <span className="bc"><Cover story={id} /></span>
-              <span className="book-info"><b>{STORIES[id].title}</b>
-              <span className="sub">{STORIES[id].playersLabel}，{STORIES[id].genre}，{STORIES[id].time}</span>
-              <span className="blurb">{STORIES[id].intro[0]}</span><span className="open-book">翻开剧本 ↗</span></span>
+              <span className="book-info"><b>{storyOf(id).title}</b>
+              <span className="sub">{factsOf(storyOf(id))}</span>
+              <span className="blurb">{storyOf(id).intro[0]}</span><span className="open-book">翻开剧本 ↗</span></span>
             </button>
           ))}
         </div>

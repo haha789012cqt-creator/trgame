@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { Story } from './contract';
-import { STORIES } from './stories';
+import { storyOf } from './stories';
 
 /* 双色油印：墨色一版，专色一版，故意错开几像素。图形沿用原型。 */
 const INK = '#2B2175';
@@ -8,11 +8,44 @@ const PAPER = '#F4F2EC';
 
 const useSvgId = (prefix: string) => prefix + useId().replace(/[^a-zA-Z0-9]/g, '');
 
+function FogCover({ dot, c }: { dot: string; c: string }) {
+  return (
+    <>
+      {/* 夜空与光束 */}
+      <path d="M0 0h300v286H0z" fill={INK} />
+      <path d="M176 112L-12 34v128zM180 112L312 62v86z" fill={c} transform="translate(4 3)" />
+      <path d="M176 112L-12 58v26z" fill={PAPER} />
+      <g fill={PAPER}><circle cx="42" cy="26" r="2.400" /><circle cx="98" cy="18" r="1.800" /><circle cx="236" cy="28" r="2.600" /><circle cx="274" cy="176" r="1.900" /><circle cx="34" cy="190" r="2.200" /><circle cx="110" cy="150" r="1.600" /><circle cx="252" cy="206" r="2.200" /></g>
+      {/* 远处的雾 */}
+      <path d="M0 236q38-22 76 0t76 0 76 0 76 0v70H0z" fill={PAPER} />
+      <path d="M0 236q38-22 76 0t76 0 76 0 76 0v70H0z" fill={dot} />
+      {/* 灯塔 */}
+      <path d="M155 142h46l17 172h-80z" fill={PAPER} stroke={INK} strokeWidth="5" />
+      <path d="M152 176h52l4.500 40h-61zM143 256h70l4 42h-78z" fill={c} transform="translate(4 3)" />
+      <path d="M152 176h52l4.500 40h-61zM143 256h70l4 42h-78z" fill="none" stroke={INK} strokeWidth="4" />
+      <path d="M184 142h17l17 172h-22z" fill={INK} opacity=".88" />
+      <path d="M146 130h64v13h-64z" fill={PAPER} stroke={INK} strokeWidth="5" />
+      <path d="M159 96h38v34h-38z" fill={c} stroke={INK} strokeWidth="5" />
+      <circle cx="178" cy="113" r="9" fill={PAPER} />
+      <path d="M152 97q26-36 52 0z" fill={PAPER} stroke={INK} strokeWidth="5" />
+      <path d="M178 80V60" stroke={PAPER} strokeWidth="5" />
+      <path d="M166 314v-20q0-10 9-10t9 10v20z" fill={INK} />
+      {/* 礁石 */}
+      <path d="M92 336l22-26 26-6 18 10 34-12 30 10 34 28z" fill={INK} stroke={PAPER} strokeWidth="3" />
+      {/* 近处的雾与浪 */}
+      <path d="M-10 322q40-24 80 0t80 0 80 0 80 0v90H-10z" fill={PAPER} />
+      <path d="M-10 322q40-24 80 0t80 0 80 0 80 0v44H-10z" fill={dot} />
+      <path d="M-30 356q30-20 60 0t60 0 60 0 60 0 60 0 60 0v60H-30z" fill={INK} />
+      {[374, 390].map((y, i) => <path key={y} d={`M${-44 + i * 22} ${y}q30-18 60 0t60 0 60 0 60 0 60 0 60 0`} fill="none" stroke={i ? c : PAPER} strokeWidth={4 - i} />)}
+    </>
+  );
+}
+
 export function Cover({ story }: { story: Story }) {
   const id = useSvgId('h');
-  const c = STORIES[story].spot;
-  if (story !== 'train' && story !== 'tape') {
-    return <span aria-hidden="true" className="generated-cover" style={{backgroundColor:c}}><small>TR Game</small><strong>{STORIES[story].title}</strong><small>{STORIES[story].genre}</small></span>
+  const info = storyOf(story), c = info.spot;
+  if (story !== 'train' && story !== 'tape' && story !== 'fog') {
+    return <span aria-hidden="true" className="generated-cover" style={{backgroundColor:c}}><small>TR Game</small><strong>{info.title}</strong><small>{info.genre}</small></span>
   }
   const dot = `url(#${id})`;
   return (
@@ -23,7 +56,7 @@ export function Cover({ story }: { story: Story }) {
         </pattern>
       </defs>
       <rect width="300" height="400" fill={PAPER} />
-      {story === 'train' ? <>
+      {story === 'fog' ? <FogCover dot={dot} c={c} /> : story === 'train' ? <>
       <circle cx="154" cy="158" r="112" fill={c}/>
       <path d="M0 0h300v96Q150 20 0 96z" fill={INK}/>
       <path d="M52 330V150q0-66 98-66t98 66v180z" fill={INK}/>

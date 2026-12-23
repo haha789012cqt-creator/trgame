@@ -8,7 +8,7 @@ import {
   type Base, type Pool,
 } from './rules';
 import { Snd } from './sound';
-import { STORIES } from './stories';
+import { storyOf } from './stories';
 import { vars } from './ui';
 
 type Mode = 'preset' | 'tweak' | 'new';
@@ -68,6 +68,32 @@ function Chat({ room, busy, command }: RoomProps) {
   );
 }
 
+/** 开局人数以服务器给的下限为准，没给时按坐满算 */
+const minOf = (room: RoomProps['room']) => Math.min(room.capacity, Math.max(1, room.minPlayers ?? room.capacity));
+const rangeOf = (room: RoomProps['room']) => (minOf(room) === room.capacity ? `需要 ${room.capacity} 人` : `${minOf(room)}～${room.capacity} 人都能开局`);
+
+/** 满员未开局时的观战页：只有等候信息和成员 */
+export function WaitingRoom({ room }: { room: RoomProps['room'] }) {
+  return (
+    <div className="waitroom">
+      <p className="sub">房间 {room.code}</p>
+      <h1>{storyOf(room.story).title}</h1>
+      <p>这一桌已经坐满，正在等开局。开局后，剧情会自动出现在这里。</p>
+      <h2>成员 {room.members.length}/{room.capacity}</h2>
+      <ul className="mem">
+        {room.members.map(m => (
+          <li key={m.id} className={m.online ? '' : 'off'}>
+            {m.seat ? <Badge seat={m.seat} spot={storyOf(room.story).spot} /> : <i className="nobody" />}
+            <div><b>{m.nick}{m.host && <small>房主</small>}</b><span>{[m.name, room.seats.find(s => s.id === m.seat)?.job, m.online ? '' : '离线'].filter(Boolean).join('，') || '还没选角色'}</span></div>
+          </li>
+        ))}
+      </ul>
+      <div className="busy"><i /><p>等待开局</p></div>
+      <button type="button" className="btn alt" onClick={goLibrary}>返回书架</button>
+    </div>
+  );
+}
+
 function Members({ room }: { room: RoomProps['room'] }) {
   const line = (m: Member) => {
     if (!m.online) return '离线';
@@ -77,16 +103,17 @@ function Members({ room }: { room: RoomProps['room'] }) {
   return (
     <>
       <h3>成员 {room.members.length}/{room.capacity}</h3>
+      {room.capacity > 1 && <p className="sub range">{rangeOf(room)}</p>}
       <ul className="mem">
         {room.members.map(m => (
           <li key={m.id} className={`${m.ready ? 'ok' : ''} ${m.online ? '' : 'off'}`}>
-            {m.seat ? <Badge seat={m.seat} spot={STORIES[room.story].spot} /> : <i className="nobody" />}
+            {m.seat ? <Badge seat={m.seat} spot={storyOf(room.story).spot} /> : <i className="nobody" />}
             <div><b>{m.nick}{m.host && <small>房主</small>}{m.id === room.me && <small>你</small>}</b><span>{line(m)}</span></div>
             <em>{m.ready ? '已准备' : ''}</em>
           </li>
         ))}
       </ul>
-      {room.members.length < room.capacity && <p className="sub">还差 {room.capacity - room.members.length} 人，把链接发给朋友。</p>}
+      {room.members.length < room.capacity && <p className="sub">{room.members.length < minOf(room) ? `还差 ${minOf(room) - room.members.length} 人，把链接发给朋友。` : `人数够了，还可以再来 ${room.capacity - room.members.length} 人。开局后来的朋友只能观战。`}</p>}
     </>
   );
 }
@@ -203,13 +230,15 @@ export function Lobby(props: RoomProps) {
   const taken = seat && !ready ? holder(seat.id) : undefined;
   const errors = !seat || !draft ? [] : fixed ? (draft.name.trim() ? [] : ['给角色起个名字']) : checkCard(seat.id, base, draft);
   const readyCount = room.members.filter(m => m.ready).length;
-  const full = readyCount === room.capacity;
+  const present = room.members.length, lacking = Math.max(0, minOf(room) - present);
+  const startable = lacking === 0 && readyCount === present;
   const working = busy.has('ready') || busy.has('unready') || busy.has('start') || busy.has('leave');
 
   const status = () => {
     if (ready) {
-      if (!full) return `${readyCount}/${room.capacity} 已准备，等朋友选好就能开局`;
-      return me?.host ? '可以开局了' : '都准备好了，等房主开局';
+      if (lacking) return `${readyCount}/${present} 已准备，还差 ${lacking} 人才能开局`;
+      if (!startable) return `${readyCount}/${present} 已准备，等朋友选好就能开局`;
+      return me?.host ? (present < room.capacity ? `${present} 人已就位，现在就能开局` : '可以开局了') : '都准备好了，等房主开局';
     }
     if (!seat || !draft) return '先选一个席位';
     if (taken) return <span className="err">{taken.nick}选走了这个席位，换一个吧</span>;
@@ -222,7 +251,7 @@ export function Lobby(props: RoomProps) {
     <>
       <div className="room">
         <aside className="rl">
-          <h2>{STORIES[room.story].title}</h2>
+          <h2>{storyOf(room.story).title}</h2>
           <Invite code={room.code} />
           <Members room={room} />
           {solo ? <div className="grow" /> : <Chat {...props} />}
@@ -274,7 +303,7 @@ export function Lobby(props: RoomProps) {
         {ready ? (
           <>
             <button type="button" className="btn alt" disabled={working} onClick={() => void command('unready')}>取消准备</button>
-            {me?.host && <button type="button" className="btn" disabled={working || !full} onClick={() => void command('start')}>{busy.has('start') ? '正在开局' : '开局'}</button>}
+            {me?.host && <button type="button" className="btn" disabled={working || !startable} onClick={() => void command('start')}>{busy.has('start') ? '正在开局' : '开局'}</button>}
           </>
         ) : (
           <button

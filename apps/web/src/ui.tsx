@@ -1,7 +1,20 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 export const vars = (v: Record<`--${string}`, string | number>) => v as unknown as CSSProperties;
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const WIDE = '(min-width:1000px)';
+/** 与样式里的 999px 断点一致：桌面三栏，手机单栏 */
+export function useWide() {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
+  useEffect(() => {
+    const q = matchMedia(WIDE), sync = () => setWide(q.matches);
+    sync();
+    q.addEventListener('change', sync);
+    return () => q.removeEventListener('change', sync);
+  }, []);
+  return wide;
+}
 
 export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);

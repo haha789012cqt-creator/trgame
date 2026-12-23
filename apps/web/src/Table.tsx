@@ -1,28 +1,28 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Badge } from './art';
 import type { Choice, Member, Room } from './contract';
 import { Feed } from './Feed';
 import { goLibrary } from './nav';
-import type { RoomProps } from './RoomPage';
+import { BattleBar, HpBar, nameOf as label, Party } from './party';
+import type { DicePref, RoomProps } from './RoomPage';
 import { ATTRS } from './rules';
 import { Snd } from './sound';
-import { STORIES } from './stories';
-import { HoldButton, reducedMotion, vars } from './ui';
+import { storyOf } from './stories';
+import { HoldButton, reducedMotion, useWide, vars } from './ui';
 import type { Reveal } from './useReveal';
 
 type Tab = 'card' | 'clue' | 'chat';
-const label = (m: Member) => m.name || m.nick;
 
 /* ---------- 左栏：场景、公共时钟、成员 ---------- */
 function LeftPane({ room }: { room: Room }) {
-  const s = STORIES[room.story], total = Math.max(0, Math.min(24, room.total)), used = total - Math.max(0, Math.min(total, room.left));
-  const status = (m: Member) => (!m.online ? '离线' : room.phase !== 'play' || m.submitted === undefined ? '' : m.submitted ? '已交' : '未交');
+  const s = storyOf(room.story), total = Math.max(0, room.total), used = total - Math.max(0, Math.min(total, room.left));
+  const status = (m: Member) => (!m.online ? '离线' : room.spectator || room.phase !== 'play' || m.submitted === undefined ? '' : m.submitted ? '已交' : '未交');
   return (
     <aside className="tl">
       <div className="location"><small>{room.ai?'AI 主持':'剧本主持'} · {s.genre}</small><strong>{room.scene}</strong></div>
       <div className="clk">
         <b>{room.clock}</b><span>{s.clockLabel}</span>
-        <div className="cells" role="img" aria-label={`共 ${total} 格，还剩 ${total - used} 格`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < used ? 'x' : ''} />)}</div>
+        {total > 12 ? <progress aria-label="剩余轮次" value={room.left} max={total}/> : total > 0 && <div className="cells" role="img" aria-label={`共 ${total} 格，还剩 ${total - used} 格`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < used ? 'x' : ''} />)}</div>}
       </div>
       <ul className="mem">
         {room.members.map(m => {
@@ -30,8 +30,9 @@ function LeftPane({ room }: { room: Room }) {
           return (
             <li key={m.id} data-m={m.id} className={`${st === '已交' ? 'ok' : ''} ${m.online ? '' : 'off'} ${m.id === room.me ? 'me' : ''}`} title={label(m)}>
               {m.seat ? <Badge seat={m.seat} spot={s.spot} /> : <i className="nobody" />}
-              <div><b>{label(m)}</b><span>{[m.id === room.me ? '你' : m.nick, job].filter(Boolean).join('，')}</span></div>
+              <div><b>{label(m)}</b><span>{[m.id === room.me ? '你' : m.nick, job].filter(Boolean).join('，')}</span>{m.hp !== undefined && <span className="hpn">生命 {Math.max(0, m.hp)}{m.maxHp ? `/${m.maxHp}` : ''}</span>}</div>
               {st && <em>{st}</em>}
+              <HpBar hp={m.hp} max={m.maxHp} label={`${label(m)}生命`} />
             </li>
           );
         })}
@@ -41,24 +42,33 @@ function LeftPane({ room }: { room: Room }) {
 }
 
 /* ---------- 右栏：角色、线索、聊天 ---------- */
-function CardTab({ room }: { room: Room }) {
+/** 成长里既有技能也有计数，技能写成增量 */
+const growthText = (room: Room, k: string, v: number) => (k in room.base || k in (room.skills ?? {})) && v > 0 ? `+${v}` : String(v);
+
+function CardTab({ room, fast, setFast }: { room: Room } & DicePref) {
   const me = room.members.find(m => m.id === room.me), seat = room.seats.find(s => s.id === me?.seat);
   const card = room.card ?? seat?.card;
-  if (!card || !seat) return <p className="empty">你没有角色卡，可以旁观。</p>;
+  if (!card || !seat) return <p className="empty">你没有角色卡。</p>;
+  const growth = Object.entries(room.growth ?? {});
   const skills = Object.entries(room.skills ?? {}).filter(([k, v]) => v > (room.base[k] ?? 0)).sort((a, b) => b[1] - a[1]);
   return (
     <div className="cs">
       <div className="ch2">
-        <Badge seat={seat.id} spot={STORIES[room.story].spot} />
+        <Badge seat={seat.id} spot={storyOf(room.story).spot} />
         <div><b>{card.name}</b><span>{seat.job}</span></div>
-        {room.hp !== undefined && <div className="hp"><b>{room.hp}</b><span>生命</span></div>}
+        {room.hp !== undefined && <div className="hp"><b>{Math.max(0, room.hp)}{room.maxHp ? <small>/{room.maxHp}</small> : null}</b><span>生命</span></div>}
       </div>
+      <HpBar hp={room.hp} max={room.maxHp} label="生命" />
       {room.luck !== undefined && <p className="sub luck">幸运 <b>{room.luck}</b></p>}
+      {room.inventory && <><h3>背包</h3>{room.inventory.length ? <ul className="bag">{room.inventory.map((x, i) => <li key={`${i}:${x}`}>{x}</li>)}</ul> : <p className="sub">还是空的。</p>}</>}
+      {growth.length > 0 && <><h3>成长</h3><dl className="grown">{growth.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{growthText(room, k, v)}</dd></div>)}</dl></>}
       <h3>技能</h3>
       <dl className="sk">{skills.map(([k, v]) => <div key={k} style={vars({ '--v': Math.min(100, v) })}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {seat.gear.length > 0 && <><h3>手边的东西</h3><p>{seat.gear.join('、')}</p></>}
       <h3>属性</h3>
       <dl className="at">{ATTRS.map((a, i) => <div key={a}><dt>{a}</dt><dd>{card.attr[i] ?? 0}</dd></div>)}</dl>
+      {room.members.length > 1 && <div className="on-phone"><h3>队伍</h3><Party room={room} /></div>}
+      <button type="button" className="link dice-pref" aria-pressed={!fast} onClick={() => setFast(!fast)}>{fast ? '打开骰子动画' : '关掉骰子动画，直接看结果'}</button>
     </div>
   );
 }
@@ -149,9 +159,12 @@ function Busy({ children }: { children: ReactNode }) {
   return <div className="busy"><i /><p>{children}</p></div>;
 }
 
-function ActionForm({ room, busy, command, initial }: RoomProps & { initial: string }) {
-  const [picked, setPicked] = useState<string | null>(() => room.choices.find(c => c.label.trim() === initial.trim())?.id ?? null);
-  const [text, setText] = useState(initial);
+/** 草稿放在游戏桌上保存：收起行动区、切到资料页、别人提交，都不会清掉 */
+interface Draft { picked: string | null; text: string }
+const BLANK: Draft = { picked: null, text: '' };
+
+function ActionForm({ room, busy, command, draft, setDraft, onSent }: RoomProps & { draft: Draft; setDraft: (d: Draft) => void; onSent: () => void }) {
+  const { picked, text } = draft;
   const [asking, setAsking] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const working = busy.has('submit');
@@ -160,15 +173,15 @@ function ActionForm({ room, busy, command, initial }: RoomProps & { initial: str
   const [more,setMore]=useState(false);
   const exact: Choice | undefined = choice && (!room.free || text.trim() === choice.label.trim()) ? choice : undefined;
   const ready = !!exact || (room.free && !!text.trim());
-  const reset = () => { setPicked(null); setText(''); setAsking(false); };
-  const pick = (c: Choice) => { Snd.tap(); setPicked(c.id); setText(c.label); setAsking(false); };
+  const reset = () => { setDraft(BLANK); setAsking(false); };
+  const pick = (c: Choice) => { Snd.tap(); setDraft({ picked: c.id, text: c.label }); setAsking(false); };
 
   const submit = async (confirmed: boolean) => {
     if (!ready || working) return;
     if (exact?.confirm && !confirmed) { setAsking(true); return; }
     const from = area.current?.querySelector('[aria-pressed=true], textarea')?.getBoundingClientRect(), words = exact?.label ?? text.trim();
     const ok = await command('submit', { round: room.round, ...(exact ? { choice: exact.id } : { text: text.trim() }), ...(confirmed ? { confirmed: true } : {}) });
-    if (ok) { Snd.stamp(); flySlip(from, room.me, words); reset(); } else setAsking(false);
+    if (ok) { Snd.stamp(); flySlip(from, room.me, words); reset(); onSent(); } else setAsking(false);
   };
 
   if (asking && exact) {
@@ -193,59 +206,103 @@ function ActionForm({ room, busy, command, initial }: RoomProps & { initial: str
       {room.choices.length>4 && <button type="button" className="expand-options" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'收起其他做法':'更多做法（'+(room.choices.length-4)+'）'}</button>}
       <form className="cmp" onSubmit={e => { e.preventDefault(); void submit(false); }}>
         {room.free
-          ? <textarea value={text} maxLength={800} aria-label="你的行动" placeholder={room.choices.length ? '直接写行动或说话' : '写下你的话'} readOnly={working} onChange={e => setText(e.target.value)} />
+          ? <textarea value={text} maxLength={800} aria-label="你的行动" placeholder={room.choices.length ? '直接写行动或说话' : '写下你的话'} readOnly={working} onChange={e => setDraft({ picked, text: e.target.value })} />
           : <p className="sub">{exact ? '' : '先选一张'}</p>}
-        <button className="btn" disabled={!ready || working}>{working ? '正在提交' : '提交行动'}</button>
+        <button className="btn" onPointerDown={e=>e.preventDefault()} disabled={!ready || working}>{working ? '正在提交' : '提交行动'}</button>
       </form>
     </div>
   );
 }
 
-function Dock({ room, busy, command, telling, reveal, onRecap }: RoomProps & { telling: boolean; reveal: Reveal; onRecap: () => void }) {
-  // 撤回后把刚才交的内容还给输入框
-  const turn = `${room.round}:${!!room.privateTurn}`;
-  const [taken, setTaken] = useState({ turn: '', text: '' });
-  const head = (title: string, sub?: string) => <div className="dh"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><Tally room={room} /></div>;
+interface DockProps extends RoomProps {
+  telling: boolean; reveal: Reveal; onRecap: () => void;
+  draft: Draft; setDraft: (d: Draft) => void;
+  /** 手机上默认收成一条，点开才占地方；桌面始终展开 */
+  slim: boolean; open: boolean; setOpen: (open: boolean) => void;
+}
+
+function Dock({ room, busy, command, telling, reveal, onRecap, draft, setDraft, slim, open, setOpen }: DockProps) {
+  const fold = slim && <button type="button" className="fold" onPointerDown={e=>e.preventDefault()} onClick={() => setOpen(false)}>收起，继续读</button>;
+  const head = (title: string, sub?: string) => <div className="dh"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><div className="dh-side"><Tally room={room} />{fold}</div></div>;
+  const line = (text: string) => <div id="dock" className="slim"><Busy>{text}</Busy></div>;
+
   if (telling) {
-    return <div id="dock"><div className="busy"><i /><p>{reveal.current?.roll ? '骰子还没停' : '主持正在讲述'}</p><div className="grow" /><button type="button" className="link" onClick={reveal.skipAll}>直接看完</button></div></div>;
+    return <div id="dock" className={slim ? 'slim' : ''}><div className="busy"><i /><p>{reveal.current?.roll ? '骰子还没停' : '主持正在讲述'}</p><div className="grow" /><button type="button" className="link" onClick={reveal.skipAll}>直接看完</button></div></div>;
   }
-  if (room.phase === 'end') {
+
+  /* 收起时表单仍然挂着，只是藏起来 */
+  const shell = (cta: string, body: ReactNode, priv = false) => {
+    const closed = slim && !open, all = room.requiredCount ?? 0;
     return (
-      <div id="dock">
-        <div className="dh"><div><h2>{room.ending || '这一局结束了'}</h2>{room.summary && <p>{room.summary}</p>}</div></div>
-        <div className="row"><button type="button" className="btn" onClick={onRecap}>看复盘</button><button type="button" className="btn alt" onClick={goLibrary}>返回书架</button></div>
+      <div id="dock" className={`${priv ? 'priv' : ''} ${closed ? 'slim' : ''}`}>
+        {closed && (
+          <button type="button" className="unfold" aria-expanded={false} onClick={() => setOpen(true)}>
+            <b>{cta}</b>{room.phase === 'play' && !room.spectator && all > 1 && <span>{room.submittedCount ?? 0}/{all} 已交</span>}
+          </button>
+        )}
+        <div hidden={closed}>{body}</div>
       </div>
     );
+  };
+
+  if (room.phase === 'end') {
+    return shell('查看结局', (
+      <>
+        <div className="dh"><div><h2>{room.ending || '这一局结束了'}</h2>{room.summary && <p>{room.summary}</p>}</div>{fold && <div className="dh-side">{fold}</div>}</div>
+        <div className="row"><button type="button" className="btn" onClick={onRecap}>{room.spectator ? '看公开记录' : '看复盘'}</button><button type="button" className="btn alt" onClick={goLibrary}>返回书架</button></div>
+      </>
+    ));
   }
+  if (room.spectator) return line('玩家正在行动，新剧情会自动出现');
   if (room.pending) {
-    return (
-      <div id="dock" className={room.privateTurn ? 'priv' : ''}>
+    const pending = room.pending;
+    const takeBack = () => {
+      const label = pending.trim();
+      setDraft({ picked: room.choices.find(c => c.label.trim() === label)?.id ?? null, text: pending });
+      void command('withdraw', { round: room.round }).then(ok => { if (ok) setOpen(true); });
+    };
+    return shell('行动已交，查看', (
+      <>
         {head('行动已交', '收齐之前都能撤回修改。')}
         <div className="cmp sentc">
-          <blockquote>{room.pending}</blockquote>
-          <button type="button" className="btn alt" disabled={busy.has('withdraw')} onClick={() => { setTaken({ turn, text: room.pending ?? '' }); void command('withdraw', { round: room.round }); }}>撤回修改</button>
+          <blockquote>{pending}</blockquote>
+          <button type="button" className="btn alt" disabled={busy.has('withdraw')} onClick={takeBack}>撤回修改</button>
         </div>
         {room.waiting && <Busy>{room.waiting}</Busy>}
-      </div>
-    );
+      </>
+    ), room.privateTurn);
   }
   if (room.canAct) {
-    return (
-      <div id="dock" className={room.privateTurn ? 'priv' : ''}>
+    return shell(draft.text.trim() ? '查看行动，草稿还在' : '查看行动', (
+      <>
         {room.privateTurn ? <>{head('只有你看得到这一轮', '要不要告诉队友，由你决定。')}{room.prompt && <blockquote>{room.prompt}</blockquote>}</> : head(room.prompt || '你打算做什么？')}
-        <ActionForm key={turn} room={room} busy={busy} command={command} initial={taken.turn === turn ? taken.text : ''} />
-      </div>
-    );
+        <ActionForm key={`${room.round}:${!!room.privateTurn}`} room={room} busy={busy} command={command} draft={draft} setDraft={setDraft} onSent={() => setOpen(false)} />
+      </>
+    ), room.privateTurn);
   }
+  if (slim) return line(room.waiting || '主持正在处理场景');
   return <div id="dock">{head(room.waiting || '主持正在处理场景', '你可以查卡、翻记录、聊天。')}<div className="busy"><i /></div></div>;
 }
 
 /* ---------- 游戏桌 ---------- */
-export function Table({ room, busy, command, reveal, onRecap }: RoomProps & { reveal: Reveal; onRecap: () => void }) {
-  const solo = room.capacity === 1;
+/** 离底部这么近就算读到了末尾 */
+const NEAR = 60;
+
+export function Table({ room: latest, busy, command, reveal, onRecap, fast, setFast }: RoomProps & DicePref & { reveal: Reveal; onRecap: () => void }) {
+  const watching = !!latest.spectator, wide = useWide();
   const [tab, setTab] = useState<Tab>('card');
   const [pane, setPane] = useState<'feed' | 'info'>('feed');
-  const [draft, setDraft] = useState({ text: '', to: '' });
+  const [chatDraft, setChatDraft] = useState({ text: '', to: '' });
+
+  /* 剧情和骰子还没放完时，血量、背包、战况停在上一刻，免得先剧透结果 */
+  const [calm, setCalm] = useState(latest);
+  if (!reveal.current && calm !== latest) setCalm(latest);
+  const past = reveal.current ? calm : latest;
+  const room: Room = past === latest ? latest : {
+    ...latest, battle: past.battle, hp: past.hp, maxHp: past.maxHp, inventory: past.inventory, growth: past.growth,
+    members: latest.members.map(m => { const old = past.members.find(x => x.id === m.id); return old ? { ...m, hp: old.hp, maxHp: old.maxHp } : m; }),
+  };
+  const solo = room.capacity === 1 || room.members.length === 1;
   const props: RoomProps = { room, busy, command };
 
   /* 同一轮里别人的动静不能打断正在写的行动，只有进入新一轮才收起行动区 */
@@ -254,68 +311,111 @@ export function Table({ room, busy, command, reveal, onRecap }: RoomProps & { re
   if (!reveal.current && settled !== turn) setSettled(turn);
   const telling = !!reveal.current && settled !== turn;
 
+  /* 展开状态和草稿都记着属于哪一轮，换轮自然折起、清空 */
+  const [openTurn, setOpenTurn] = useState('');
+  const [action, setAction] = useState({ turn: '', draft: BLANK });
+  const draft = action.turn === turn ? action.draft : BLANK;
+
   /* 聊天红点 */
   const lastChat = room.chat[room.chat.length - 1]?.id ?? '';
   const [read, setRead] = useState(lastChat);
-  const wide = () => matchMedia('(min-width:1000px)').matches;
-  const reading = tab === 'chat' && (pane === 'info' || wide());
+  const reading = tab === 'chat' && (pane === 'info' || wide);
   if (reading && read !== lastChat) setRead(lastChat);
-  const unread = !reading && room.chat.slice(room.chat.findIndex(m => m.id === read) + 1).some(m => !m.mine);
+  const unread = !watching && !reading && room.chat.slice(room.chat.findIndex(m => m.id === read) + 1).some(m => !m.mine);
 
-  /* 停在底部时跟随新剧情，往上翻时不打扰 */
+  /* 跟随新剧情，但最多把本轮第一行顶到最上面，没读过的正文不会被滚走。
+     轮到自己之后，同一轮补充的内容不再滚动，只给提示。 */
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const manual = useRef(0);
-  const markScroll = () => {manual.current=performance.now()+550;};
+  const markScroll = () => { manual.current = performance.now() + 550; };
   const [behind, setBehind] = useState(false);
-  const toEnd = () => { const s = scroller.current; if (s) { s.scrollTop = s.scrollHeight; pinned.current = true; setBehind(false); } };
+  const count = reveal.visible.length;
+  const before = useRef(reveal.current && !reveal.myRoll ? count - 1 : count);
+  const anchor = useRef<Element | null>(null);
+  const anchorTurn = useRef(reveal.current ? '' : turn);
+  const wasTelling = useRef(telling);
+
+  const anchorTop = () => {
+    const s = scroller.current, a = anchor.current;
+    return s && a ? a.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop - 12 : Infinity;
+  };
+  const follow = useCallback((added: boolean) => {
+    const s = scroller.current;
+    if (!s || !s.clientHeight) return;
+    const end = s.scrollHeight - s.clientHeight;
+    let capped = false;
+    if (pinned.current) {
+      const target = Math.min(end, anchorTop());
+      if (target > s.scrollTop) s.scrollTop = target;
+      capped = end - s.scrollTop >= NEAR;
+    }
+    pinned.current = end - s.scrollTop < NEAR;
+    if (pinned.current) setBehind(false); else if (added || capped) setBehind(true);
+  }, []);
   useLayoutEffect(() => {
     const s = scroller.current, c = content.current;
     if (!s || !c) return;
-    const follow = () => { if (pinned.current) s.scrollTop = s.scrollHeight; };
-    follow();
-    const ob = new ResizeObserver(follow);
+    const ob = new ResizeObserver(() => follow(false));
     ob.observe(s); ob.observe(c);
     return () => ob.disconnect();
-  }, []);
-  const count = reveal.visible.length, before = useRef(count);
-  useEffect(() => { if (count > before.current && !pinned.current) setBehind(true); before.current = count; }, [count]);
+  }, [follow]);
   useLayoutEffect(() => {
-    const s = scroller.current;
-    if (s && pinned.current) s.scrollTop = s.scrollHeight;
-  }, [count, turn, telling, pane]);
+    const first = content.current?.children[before.current], added = count > before.current, story = telling || wasTelling.current;
+    before.current = count;
+    wasTelling.current = telling;
+    if (added && story && anchorTurn.current !== turn) { anchorTurn.current = turn; anchor.current = first ?? null; }
+    else if (added && !story && room.canAct) pinned.current = false;
+    follow(added);
+  }, [count, turn, telling, pane, room.canAct, follow]);
   const onScroll = () => {
     const s = scroller.current;
     if (!s || !s.clientHeight) return;
-    const near = s.scrollHeight - s.scrollTop - s.clientHeight < 60;
-    if (near || performance.now()<manual.current) pinned.current=near;
+    const near = s.scrollHeight - s.scrollTop - s.clientHeight < NEAR;
+    if (near || performance.now() < manual.current) pinned.current = near;
     if (pinned.current) setBehind(false);
+  };
+  /* 本轮开头还在下面就先跳到开头，否则往下翻一屏 */
+  const readOn = () => {
+    const s = scroller.current;
+    if (!s) return;
+    const top = anchorTop(), fresh = Number.isFinite(top) && top > s.scrollTop + s.clientHeight;
+    s.scrollTo({ top: fresh ? top : s.scrollTop + s.clientHeight - 56, behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
   const tabs: [Tab, string][] = [['card', '角色'], ['clue', `线索 ${room.clues.length}`]];
   if (!solo) tabs.push(['chat', '聊天']);
   return (
-    <div className="tb" data-pane={pane}>
+    <div className={`tb ${watching ? 'watch' : ''}`} data-pane={pane}>
       <LeftPane room={room} />
       <section className="tc">
+        {room.battle && <BattleBar battle={room.battle} />}
         <div id="scroll" ref={scroller} onScroll={onScroll} onWheel={markScroll} onTouchMove={markScroll} onKeyDown={markScroll} onPointerDown={markScroll} tabIndex={0} aria-label="剧情">
           <div id="feed" ref={content} aria-live="polite" aria-relevant="additions">
             <Feed lines={reveal.visible} members={room.members} liveKey={reveal.currentKey} onRolled={reveal.next} />
           </div>
         </div>
-        {behind && <button type="button" className="fresh" onClick={toEnd}>有新剧情，看最新</button>}
-        <Dock {...props} telling={telling} reveal={reveal} onRecap={onRecap} />
+        {behind && <button type="button" className="fresh" onClick={readOn}>下面还有，接着读</button>}
+        <Dock
+          {...props} telling={telling} reveal={reveal} onRecap={onRecap}
+          draft={draft} setDraft={d => setAction({ turn, draft: d })}
+          slim={!wide} open={openTurn === turn} setOpen={o => setOpenTurn(o ? turn : '')}
+        />
       </section>
       <aside className="tr">
-        <div className="tabs" role="tablist">{tabs.map(([k, t]) => <button type="button" role="tab" key={k} aria-selected={tab === k} className={k === 'chat' && unread ? 'new' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
-        {tab === 'card' && <CardTab room={room} />}
-        {tab === 'clue' && <ClueTab {...props} />}
-        {tab === 'chat' && <ChatTab {...props} draft={draft} setDraft={setDraft} />}
+        {watching ? <><h2>角色</h2><Party room={room} /></> : (
+          <>
+            <div className="tabs" role="tablist">{tabs.map(([k, t]) => <button type="button" role="tab" key={k} aria-selected={tab === k} className={k === 'chat' && unread ? 'new' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
+            {tab === 'card' && <CardTab room={room} fast={fast} setFast={setFast} />}
+            {tab === 'clue' && <ClueTab {...props} />}
+            {tab === 'chat' && <ChatTab {...props} draft={chatDraft} setDraft={setChatDraft} />}
+          </>
+        )}
       </aside>
       <nav className="tn" aria-label="切换面板">
         <button type="button" aria-pressed={pane === 'feed'} onClick={() => setPane('feed')}>剧情</button>
-        <button type="button" aria-pressed={pane === 'info'} className={unread ? 'new' : ''} onClick={() => setPane('info')}>{solo ? '资料' : '资料与聊天'}</button>
+        <button type="button" aria-pressed={pane === 'info'} className={unread ? 'new' : ''} onClick={() => setPane('info')}>{watching ? '角色' : solo ? '资料' : '资料与聊天'}</button>
       </nav>
     </div>
   );

@@ -15,20 +15,28 @@ export function newRequestId(): string {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function request<T>(path: string, init: RequestInit, timeout: number): Promise<T> {
+/* 任何接口发现登录失效，都交给 App 立刻收起页面内容 */
+let authLost: () => void = () => undefined;
+export function onAuthLost(handler: () => void) {
+  authLost = handler;
+  return () => { if (authLost === handler) authLost = () => undefined; };
+}
+
+async function request<T>(path: string, init: RequestInit, timeout: number, base = BASE): Promise<T> {
   const ctl = new AbortController();
   const timer = window.setTimeout(() => ctl.abort(), timeout);
   try {
     let res: Response;
     let body: unknown;
     try {
-      res = await fetch(BASE + path, { ...init, credentials: 'same-origin', cache: 'no-store', signal: ctl.signal });
+      res = await fetch(base + path, { ...init, credentials: 'same-origin', cache: 'no-store', signal: ctl.signal });
       const text = await res.text();
       try { body = text ? JSON.parse(text) : undefined; } catch { body = undefined; }
     } catch {
       throw new ApiError(ctl.signal.aborted ? '服务器太久没有回应，请再试一次' : '连不上服务器，请检查网络', 0);
     }
     if (!res.ok) {
+      if (res.status === 401 && path !== '/login') authLost();
       const message = (body as { message?: unknown } | undefined)?.message;
       const trace = res.headers.get('x-request-id');
       const detail = typeof message === 'string' ? message : '请求没有成功（'+res.status+'）';
@@ -55,6 +63,19 @@ export async function post<T>(path: string, data: Record<string, unknown>): Prom
     if (!(e instanceof ApiError) || e.status !== 0) throw e;
     await new Promise(r => window.setTimeout(r, 800));
     return request<T>(path, init, 60_000);
+  }
+}
+
+const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/** 只提交一次，不自动重试；成功后由服务器写入 HttpOnly Cookie */
+export const login = (account: string, password: string) => request<unknown>('/login', json({ account, password }), 20_000);
+
+export async function logout(): Promise<void> {
+  try {
+    await request<unknown>('/logout', { method: 'POST' }, 20_000, '/api/auth');
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 401)) throw e; // 早已失效，等同退出
   }
 }
 

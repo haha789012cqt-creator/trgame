@@ -13,7 +13,7 @@ const pause = (l: RecordLine) => {
 };
 
 /** 新记录逐条出现。检定没演完之前，后面的结果先不露出来 */
-export function useReveal(feed: RecordLine[], quiet: ReadonlySet<string>, enabled: boolean) {
+export function useReveal(feed: RecordLine[], quiet: ReadonlySet<string>, enabled: boolean, fast: boolean) {
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const at = enabled ? feed.findIndex(l => !quiet.has(lineKey(l)) && !seen.has(lineKey(l))) : -1;
   const current = at < 0 ? null : feed[at] ?? null;
@@ -23,19 +23,20 @@ export function useReveal(feed: RecordLine[], quiet: ReadonlySet<string>, enable
   const skipAll = useCallback(() => setSeen(s => {
     // 停在下一次自己的检定之前，骰子不会被一起跳过
     const out = new Set(s);
-    for (const l of feed) { if (l.roll && l.mine && !quiet.has(lineKey(l)) && !out.has(lineKey(l))) break; out.add(lineKey(l)); }
+    for (const l of feed) { if (!fast && l.roll && l.mine && !quiet.has(lineKey(l)) && !out.has(lineKey(l))) break; out.add(lineKey(l)); }
     return out;
-  }), [feed, quiet]);
+  }), [feed, quiet, fast]);
 
-  const rolling = !!current?.roll;
-  const ms = current && !rolling ? pause(current) : 0;
+  // 关掉骰子动画时，自己的检定直接落成结果，不占住流程
+  const rolling = !!current?.roll && !(fast && current.mine);
+  const ms = !current || rolling ? 0 : current.roll ? 450 : pause(current);
   useEffect(() => {
     if (!key || rolling) return;
     const t = window.setTimeout(next, ms);
     return () => window.clearTimeout(t);
   }, [key, rolling, ms, next]);
 
-  const myRoll = current?.roll && current.mine ? current : null;
+  const myRoll = !fast && current?.roll && current.mine ? current : null;
   const visible = useMemo(() => (at < 0 ? feed : feed.slice(0, myRoll ? at : at + 1)), [feed, at, myRoll]);
   return { visible, current, currentKey: key, myRoll, next, skipAll };
 }

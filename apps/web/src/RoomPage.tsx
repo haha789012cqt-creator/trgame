@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { Room } from './contract';
 import { DiceTable } from './dice';
 import { defaultNick, NICK_MAX } from './Library';
-import { Lobby } from './Lobby';
+import { Lobby, WaitingRoom } from './Lobby';
 import { goLibrary, type Page, type Where } from './nav';
-import { writePref } from './prefs';
+import { readPref, writePref } from './prefs';
 import { Recap } from './Recap';
 import { Table } from './Table';
 import { Modal } from './ui';
@@ -12,6 +12,8 @@ import { useReveal } from './useReveal';
 import { useRoom, type Command } from './useRoom';
 
 export interface RoomProps { room: Room; busy: ReadonlySet<string>; command: Command }
+/** 骰子动画开关。关掉后自己的检定直接显示结果 */
+export interface DicePref { fast: boolean; setFast: (fast: boolean) => void }
 
 function JoinDialog({ code, homeName, busy, serverError, onJoin }: { code: string; homeName: string; busy: boolean; serverError: string; onJoin: (nick: string) => Promise<boolean> }) {
   const [typed, setTyped] = useState<string | null>(null);
@@ -42,7 +44,12 @@ function JoinDialog({ code, homeName, busy, serverError, onJoin }: { code: strin
 export function RoomPage({ code, homeName, setWhere, onError }: { code: string; homeName: string; setWhere: (w: Where) => void; onError: (m: string) => void }) {
   const [joinError, setJoinError] = useState('');
   const { room, status, quiet, message, offline, busy, command, join, refresh } = useRoom(code, (m, kind) => { if (kind === 'join') setJoinError(m); else onError(m); });
-  const reveal = useReveal(room?.feed ?? [], quiet, !!room && room.phase !== 'lobby');
+  const [fast, saveFast] = useState(() => readPref('dice') === 'fast');
+  const setFast = (on: boolean) => { saveFast(on); writePref('dice', on ? 'fast' : 'full'); };
+  const watching = !!room?.spectator;
+  // 服务器已经过滤过，观战视角再挡一层私密记录
+  const feed = useMemo(() => (watching ? (room?.feed ?? []).filter(l => !l.private) : room?.feed ?? []), [room, watching]);
+  const reveal = useReveal(feed, quiet, !!room && room.phase !== 'lobby', fast);
   // 进来时已经结束就直接看复盘；在桌边等到结局的，自己点过去
   const [recap, setRecap] = useState<boolean | null>(null);
   const phase = room?.phase;
@@ -50,7 +57,7 @@ export function RoomPage({ code, homeName, setWhere, onError }: { code: string; 
 
   const story = room?.story;
   const page: Page = phase === 'lobby' ? 'room' : phase === 'end' && recap ? 'recap' : phase ? 'table' : 'library';
-  useEffect(() => { setWhere({ page, story, code: story && code }); }, [page, story, code, setWhere]);
+  useEffect(() => { setWhere({ page, story, code: story && code, watching }); }, [page, story, code, watching, setWhere]);
 
   if (status === 'join') {
     return (
@@ -73,8 +80,9 @@ export function RoomPage({ code, homeName, setWhere, onError }: { code: string; 
   return (
     <>
       {offline && <p className="offline" role="status">连接断开，正在重新连接</p>}
-      {page === 'room' ? <Lobby {...props} /> : page === 'recap' ? <Recap {...props} onBack={() => setRecap(false)} /> : <Table {...props} reveal={reveal} onRecap={() => setRecap(true)} />}
-      {page === 'table' && reveal.myRoll?.roll && <DiceTable key={reveal.currentKey} roll={reveal.myRoll.roll} who={me?.name || me?.nick || '你'} onDone={reveal.next} />}
+      {watching && <p className="watching" role="note"><b>观战</b>只能看公开的剧情和检定</p>}
+      {page === 'room' ? (watching ? <WaitingRoom room={room} /> : <Lobby {...props} />) : page === 'recap' ? <Recap {...props} onBack={() => setRecap(false)} /> : <Table {...props} reveal={reveal} fast={fast} setFast={setFast} onRecap={() => setRecap(true)} />}
+      {page === 'table' && reveal.myRoll?.roll && <DiceTable key={reveal.currentKey} roll={reveal.myRoll.roll} who={me?.name || me?.nick || '你'} onDone={reveal.next} onFast={() => setFast(true)} />}
     </>
   );
 }
