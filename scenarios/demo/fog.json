@@ -1,0 +1,20 @@
+{
+ "story":"fog","cast":"watch","title":"雾港守夜人 · 海堤演练","total":10,
+ "info":{"time":"约 5 分钟","genre":"奇幻冒险","intro":["演练版。雾中出现一头甲兽，守住海堤。"],"clockLabel":"涨潮前","spot":"#59CDBA"},
+ "scene":"海堤","opening":["守住堤岸，涨潮前清除甲兽。"],"truth":"焰筒可造成一次固定伤害。",
+ "nodes":{
+  "start":{"cost":1,"actors":"ABCD","prompt":"搜集装备或治疗物资","options":[
+    {"id":"gear","label":"搜索船舱","effect":{"skill":"侦查","pass":"找到焰筒。","grant":"焰筒","growth":5,"flag":"fire"}},
+    {"id":"aid","label":"拿走急救包","effect":{"grant":"急救包"}}],
+    "steps":[{"next":"fight"}]},
+  "fight":{"cost":1,"actors":"ABCD","prompt":"击退甲兽","encounter":{"name":"甲兽","hp":7,"extra":4,"moves":[{"text":"冲撞","damage":2},{"text":"卷尾","damage":1,"all":true}]},
+    "options":[
+     {"id":"attack","label":"格斗","effect":{"skill":"格斗","damage":3}},
+     {"id":"shoot","label":"远射","effect":{"skill":"射击","damage":3}},
+     {"id":"light","label":"点燃焰筒","effect":{"use":"焰筒","damage":5}},
+     {"id":"med","label":"使用急救包","effect":{"use":"急救包","heal":5}},
+     {"id":"brace","label":"挡住冲击","effect":{"guard":2,"expose":true}}
+    ],
+    "steps":[{"when":"won","say":"潮水退去，你守住了海堤。","end":"平安"}]}
+ }
+}

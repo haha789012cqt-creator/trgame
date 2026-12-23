@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join as filepath } from 'node:path'
+import {actors} from '../../../packages/game-core/src/adventure.js'
 import { randomInt } from 'node:crypto'
 import { Pool, type PoolClient } from 'pg'
 import type { Home, Story } from '../../../packages/contracts/src/index.js'
@@ -41,14 +42,15 @@ const catalog = Object.fromEntries(
       a.story === 'train' ? -1 : b.story === 'train' ? 1 : a.story.localeCompare(b.story),
     )
     .map((p) => {
-      const multi = (p.cast ?? p.story) === 'train'
+      const watch = p.cast==='watch'
+      const multi = watch||(p.cast ?? p.story) === 'train'
       const info = p.info
       return [
         p.story,
         {
           title: p.title,
           players: multi ? 4 : 1,
-          playersLabel: multi ? '四人合作' : '单人',
+          playersLabel: watch?'1～4 人':multi ? '四人合作' : '单人',
           genre: info?.genre ?? '短篇',
           time: info?.time ?? p.total + ' 个时段',
           spot: info?.spot ?? (multi ? '#F2C230' : '#F07A3A'),
@@ -107,7 +109,7 @@ export class Store {
           story,
           phase,
           title: p.title,
-          clock: (p.cast ?? p.story) === 'train' ? '剩余 ' + n + ' 段' : '剩余 ' + n * 30 + ' 秒',
+          clock: p.cast==='watch'?'余 '+n+' 轮':(p.cast ?? p.story) === 'train' ? '剩余 ' + n + ' 段' : '剩余 ' + n * 30 + ' 秒',
         }
       })
     return { catalog, name: person.name, loggedIn: person.loggedIn, rooms, ai: !!model }
@@ -160,7 +162,7 @@ export class Store {
         p = packs[g.story]
       const n = p.nodes[g.node]
       ensure(
-        seat && g.phase === 'play' && g.round === input.round && n.actors.includes(seat) && n.free,
+        seat && g.phase === 'play' && g.round === input.round && actors(g,p).includes(seat) && n.free,
         '当前不能提交自由行动',
         409,
       )
