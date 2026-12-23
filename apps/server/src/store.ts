@@ -85,7 +85,7 @@ export class Store {
     statement_timeout: 7000,
   })
   online = new Set<string>()
-  notify: (uids: string[]) => void = () => {}
+  notify: (uids: string[], code?:string) => void = () => {}
   private jobs = 0
   private closing = false
   constructor() {
@@ -276,7 +276,7 @@ export class Store {
     })
     if (!data) return { left: true }
     if ('leave' in data) {
-      this.notify(data.leave)
+      this.notify(data.leave,input.code)
       return { left: true }
     }
     audit('committed', {
@@ -288,7 +288,7 @@ export class Store {
       settled: type === 'submit' && !data.pending[player(data, uid).seat ?? ''],
       durationMs: Date.now() - startedAt,
     })
-    this.notify(data.players.map((m) => m.uid))
+    this.notify(data.players.map((m) => m.uid), type==='chat'||type==='share'||type==='vote'?undefined:data.code)
     return view(data, packs[data.story], uid, !!model, this.online)
   }
   async work() {
@@ -340,7 +340,7 @@ export class Store {
         await db.query('UPDATE rooms SET state=$1 WHERE code=$2', [g, g.code])
         return g.players.map((m) => m.uid)
       })
-      if (changed.length) this.notify(changed)
+      if (changed.length) this.notify(changed,job.code)
     } catch (e) {
       if (!this.closing) console.error('主持任务暂不可用', e instanceof GameError ? e.status : 'retry')
     } finally {

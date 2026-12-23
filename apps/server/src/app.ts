@@ -140,8 +140,8 @@ export async function serve(port: number) {
           : req.headers['sec-fetch-site'] === 'same-origin' || !origin,
       ),
   })
-  db.notify = (uids) => {
-    if (uids.length) io.to(uids).emit('changed')
+  db.notify = (uids,room) => {
+    if (uids.length) io.to(room?[...uids,'watch:'+room]:uids).emit('changed')
   }
   io.use(async (socket, next) => {
     try {
@@ -156,6 +156,18 @@ export async function serve(port: number) {
   io.on('connection', (socket) => {
     const uid = socket.data.uid as string
     socket.join(uid)
+    socket.on('watch',async (id:unknown,reply:unknown)=>{
+      const respond=(ok:boolean)=>{ if(typeof reply==='function')reply(ok) }
+      const parsed=code.safeParse(id)
+      if(!parsed.success)return respond(false)
+      try {
+        const snapshot=await db.read(parsed.data,uid)
+        if(!snapshot.spectator||!socket.connected)return respond(false)
+        for(const old of socket.rooms)if(old.startsWith('watch:'))socket.leave(old)
+        socket.join('watch:'+parsed.data)
+        respond(true)
+      }catch{respond(false)}
+    })
     db.online.add(uid)
     const update = () =>
       db.pool

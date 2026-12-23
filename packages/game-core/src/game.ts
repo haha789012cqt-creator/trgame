@@ -284,8 +284,11 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
   if ([...n.actors].every((id) => g.pending[id])) resolve(g, p, digit)
 }
 export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<string> = new Set()): Room {
-  const m = player(g, uid),
-    seat = m.seat ?? '',
+  const member = g.players.find(x=>x.uid===uid)
+  const spectator = !member
+  ensure(member || g.phase!=='lobby'||g.players.length===seats(g.cast).length,'请输入昵称加入房间',403)
+  const m:Player=member??{uid:'',id:'',nick:''}
+  const seat = m.seat ?? '',
     n = p.nodes[g.node],
     active = g.phase === 'play'
   const canAct = !!(active && seat && n.actors.includes(seat)),
@@ -307,6 +310,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     story: g.story,
     version: g.version,
     me: m.id,
+    spectator,
     members: list,
     capacity: roster.length,
     phase: g.phase,
@@ -323,7 +327,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     scene: hidden ? p.scene : (n.scene ?? p.scene),
     canAct,
     privateTurn: canAct && n.private,
-    prompt: active && !hidden ? n.prompt : '',
+    prompt: active && !hidden && !spectator ? n.prompt : '',
     choices: options(g, p, seat)
       .filter((o) => !o.hidden)
       .map(({ id, label, hint, confirm }) => ({ id, label, hint, confirm })),
@@ -346,14 +350,14 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     clues: g.clues
       .filter((x) => x.readers.includes(seat))
       .map(({ id, text, readers }) => ({ id, text, shared: readers.length === g.players.length })),
-    chat: g.chat
+    chat: spectator?[]:g.chat
       .filter((x) => !x.to || x.to === m.id || x.from === m.id)
       .map(({ from, ...x }) => ({ ...x, mine: from === m.id })),
     ending: g.ending,
     summary: g.summary,
-    votes: g.votes.length,
+    votes: spectator?undefined:g.votes.length,
     voted: g.votes.includes(uid),
-    reveal: g.phase === 'end' && g.votes.length === g.players.length ? p.truth : undefined,
+    reveal: !spectator && g.phase === 'end' && g.votes.length === g.players.length ? p.truth : undefined,
     ai,
   }
 }

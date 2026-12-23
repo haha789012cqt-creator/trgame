@@ -34,6 +34,8 @@ export type Card = {
 }
 export type Seat = { id: string; job: string; desc: string; gear: string[]; card: Card }
 export type Member = {
+  hp?:number
+  maxHp?:number
   id: string
   nick: string
   seat?: string
@@ -54,6 +56,12 @@ export type RecordLine = {
 }
 export type Choice = { id: string; label: string; hint?: string; confirm?: boolean }
 export type Room = {
+  spectator?: boolean
+  minPlayers?: number
+  maxHp?: number
+  inventory?: string[]
+  growth?: Record<string,number>
+  battle?: {name:string;hp:number;maxHp:number;intent:string;round:number}
   code: string
   story: Story
   version: number

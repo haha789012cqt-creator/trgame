@@ -53,6 +53,15 @@ test(
     await call(1, path, undefined, 403)
     for (let i = 1; i < 4; i++) await call(i, 'join', { code, nick: 'test' + i })
     await call(4, 'join', { code, nick: 'other' }, 409)
+    const screen = await call(4,path)
+    assert.equal(screen.spectator,true)
+    assert.equal(screen.members.length,4)
+    await call(4,action,{type:'chat',text:'test'},403)
+    const observer=io(server.url,{extraHeaders:{Origin:server.url,Cookie:cookies[4]},transports:['websocket']})
+    t.after(()=>{observer.close()})
+    await new Promise<void>((resolve,reject)=>observer.on('connect',resolve).on('connect_error',reject))
+    await new Promise<void>((resolve,reject)=>observer.timeout(3000).emit('watch',code,(err:Error|null,ok:boolean)=>ok?resolve():reject(err||new Error('spectator denied'))))
+    const watching=new Promise<void>(resolve=>observer.once('changed',resolve))
     const socket = io(server.url, {
       extraHeaders: { Origin: server.url, Cookie: cookies[0] },
       transports: ['websocket'],
@@ -66,7 +75,7 @@ test(
     const event = new Promise<void>((resolve) => socket.once('changed', resolve))
     const ready = first.seats.map((s) => ({ type: 'ready', seat: s.id, card: s.card }))
     await call(0, action, ready[0])
-    await event
+    await event;await watching;observer.close()
     await call(1, action, ready[0], 409)
     await Promise.all([1, 2, 3].map((i) => call(i, action, ready[i])))
     await call(1, action, { type: 'start' }, 400)
