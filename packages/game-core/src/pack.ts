@@ -17,12 +17,14 @@ const node=z.object({actors:str,private:z.boolean().optional(),cost:z.number().i
  enter:z.array(step).default([]),message:z.boolean().default(false)
 }).strict()
 export const packSchema=z.object({
- story:z.enum(['train','tape']),title:str,scene:str,total:z.number().int().positive(),opening:z.array(str),truth:str,
+ story:key,cast:z.enum(['train','tape']).optional(),
+ info:z.object({genre:str.optional(),intro:z.array(str).optional(),rules:z.array(str).optional(),
+ time:str.optional(),spot:str.regex(/^#[\da-fA-F]{6}$/).optional(),clockLabel:str.optional()}).optional(),title:str,scene:str,total:z.number().int().positive(),opening:z.array(str),truth:str,
  nodes:z.record(key,node)
 }).strict().superRefine((p,ctx)=>{
  if(!p.nodes.start)ctx.addIssue({code:'custom',message:'缺少开场节点'})
  for(const [id,n] of Object.entries(p.nodes)){
-  const allowed=p.story==='train'?'ABCD':'S'
+  const allowed=(p.cast??p.story)==='train'?'ABCD':'S'
   const audience=[...n.actors,...n.options.flatMap(o=>[...o.actors??'']),...n.steps.flatMap(s=>[...s.to??''])]
   if(!n.actors||audience.some(k=>!allowed.includes(k))||new Set(n.actors).size!==n.actors.length)
    ctx.addIssue({code:'custom',message:id+' 席位无效'})

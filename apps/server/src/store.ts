@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 import {join as filepath} from 'node:path'
 import {randomInt} from 'node:crypto'
 import {Pool, type PoolClient} from 'pg'
@@ -13,7 +13,17 @@ const charset='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const makeCode=()=>Array.from({length:6},()=>charset[randomInt(charset.length)]).join('')
 const packDir=process.env.TR_PACKS||'scenarios/demo'
 const load=(story:Story)=>verifyPack(packSchema.parse(JSON.parse(readFileSync(filepath(packDir,story+'.json'),'utf8'))),story)
-const packs={train:load('train'),tape:load('tape')}
+const packs=Object.fromEntries(readdirSync(packDir).filter(f=>/^[a-zA-Z][\w-]*\.json$/.test(f)).map(file=>{
+ const id=file.slice(0,-5)
+ return [id,load(id)]
+}))
+const catalog=Object.fromEntries(Object.values(packs).sort((a,b)=>a.story==='train'?-1:b.story==='train'?1:a.story.localeCompare(b.story)).map(p=>{
+ const multi=(p.cast??p.story)==='train'
+ const info=p.info
+ return [p.story,{title:p.title,players:multi?4:1,playersLabel:multi?'四人合作':'单人',genre:info?.genre??'短篇',
+  time:info?.time??p.total+' 个时段',spot:info?.spot??(multi?'#F2C230':'#F07A3A'),
+  clockLabel:info?.clockLabel??(multi?'公共时钟':'剩余时间'),intro:info?.intro??p.opening.slice(0,1),rules:info?.rules??[]}]
+}))
 const revision=(story:Story)=>hash(JSON.stringify(packs[story]))
 export type Input=Cmd&{requestId:string;code?:string;story?:Story;nick?:string}
 type Db=Pool|PoolClient
@@ -21,7 +31,7 @@ async function lookup(db:Db,code:string,lock=false){
  const row=(await db.query('SELECT state,pack_version FROM rooms WHERE code=$1'+(lock?' FOR UPDATE':''),[code])).rows[0]
  ensure(row,'没有找到这个房间',404)
  const g:Game=row.state
- ensure(row.pack_version===revision(g.story),'旧剧本版本暂不可用，请联系房主',409)
+ ensure(Object.hasOwn(packs,g.story)&&row.pack_version===revision(g.story),'旧剧本版本暂不可用，请联系房主',409)
  return g
 }
 export class Store {
@@ -33,12 +43,12 @@ export class Store {
  constructor(){this.pool.on('error',()=>console.error('数据库空闲连接已断开'))}
  async home(person:Identity):Promise<Home>{
   const {rows}=await this.pool.query("SELECT code,story,state->>'phase' AS phase,state->>'elapsed' AS elapsed FROM rooms WHERE roster @> ARRAY[$1]::text[] ORDER BY updated_at DESC LIMIT 24",[person.uid])
-  const rooms=rows.map(({code,story,phase,elapsed})=>{
+  const rooms=rows.filter(r=>Object.hasOwn(packs,r.story)).map(({code,story,phase,elapsed})=>{
    const p=packs[story as Story]
    const n=Math.max(0,p.total-Number(elapsed))
-   return {code,story,phase,title:p.title,clock:story==='train'?'剩余 '+n+' 段':'剩余 '+n*30+' 秒'}
+   return {code,story,phase,title:p.title,clock:(p.cast??p.story)==='train'?'剩余 '+n+' 段':'剩余 '+n*30+' 秒'}
   })
-  return {name:person.name,loggedIn:person.loggedIn,rooms,ai:!!model}
+  return {catalog,name:person.name,loggedIn:person.loggedIn,rooms,ai:!!model}
  }
  async read(code:string,uid:string){
   const g=await lookup(this.pool,code)
@@ -79,6 +89,7 @@ export class Store {
    let g:Game
    if(type==='create'){
     const story=action.story!
+    ensure(Object.hasOwn(packs,story),'剧本已下架',404)
     g=open(packs[story],makeCode(),uid,action.nick!)
     await db.query('INSERT INTO rooms(code,story,roster,state,pack_version) VALUES ($1,$2,$3,$4,$5)',[g.code,story,[uid],g,revision(story)])
    }else{

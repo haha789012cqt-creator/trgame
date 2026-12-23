@@ -10,7 +10,7 @@ import {ensure,GameError} from '../../../packages/game-core/src/error.js'
 const rid=z.string().regex(/^[\w-]{8,80}$/)
 const code=z.string().trim().toUpperCase().regex(/^[0-9A-Z]{6}$/)
 const nick=z.string().trim().min(1).max(12)
-const create=z.object({requestId:rid,story:z.enum(['train','tape']),nick})
+const create=z.object({requestId:rid,story:z.string().regex(/^[a-zA-Z][\w-]{0,70}$/),nick})
 const join=z.object({requestId:rid,code,nick})
 const cmd=z.object({requestId:rid,type:z.enum(['ready','unready','start','chat','leave','submit','withdraw','share','vote']),
  seat:z.string().max(1).optional(),card:z.unknown().optional(),to:z.string().max(15).optional(),clue:z.string().max(20).optional(),

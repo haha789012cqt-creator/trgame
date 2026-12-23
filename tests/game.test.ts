@@ -46,3 +46,9 @@ test('only addressed players see whispers, only members can read',()=>{
  assert.equal(view(r,pack,'uC',false).chat.length,0)
  assert.throws(()=>view(r,pack,'other',false))
 })
+test('a new text-only story needs no client ID or visual resource',()=>{
+ const p=packSchema.parse({...pack,story:'platform-7',cast:'train',info:{genre:'城市',intro:['试试。']}})
+ const g=open(p,'STORY7','a','甲')
+ assert.equal(view(g,p,'a',false).capacity,4)
+ assert.equal(view(g,p,'a',false).story,'platform-7')
+})

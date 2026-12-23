@@ -8,7 +8,7 @@ export type Move={id:string;label:string;text?:string;silent?:boolean}
 type Log=RecordLine&{to?:string;seat?:string}
 type Note={id:string;text:string;readers:string[]}
 export type Game={
- code:string;story:Story;node:string;phase:Room['phase'];seq:number;version:number;round:number;elapsed:number;
+ code:string;story:Story;cast:string;node:string;phase:Room['phase'];seq:number;version:number;round:number;elapsed:number;
  players:Player[];pending:Record<string,Move>;feed:Log[];clues:Note[];chat:(Omit<Room['chat'][number],'mine'>&{from:string})[];
  flags:string[];votes:string[];ending?:string;summary?:string
 }
@@ -21,11 +21,11 @@ export const player=(g:Game,uid:string)=>{
 const nextId=(g:Game)=>String(++g.seq)
 export function join(g:Game,uid:string,nick:string){
  if(g.players.some(x=>x.uid===uid))return
- ensure(g.phase==='lobby'&&g.players.length<seats(g.story).length,'房间已满或已开局',409)
+ ensure(g.phase==='lobby'&&g.players.length<seats(g.cast).length,'房间已满或已开局',409)
  g.players.push({id:'p'+nextId(g),uid,nick})
 }
 export function open(p:Pack,code:string,uid:string,nick:string):Game{
- const g:Game={code,story:p.story,node:'start',phase:'lobby',seq:0,version:1,round:0,elapsed:0,
+ const g:Game={code,story:p.story,cast:p.cast??p.story,node:'start',phase:'lobby',seq:0,version:1,round:0,elapsed:0,
  players:[],feed:[],clues:[],pending:{},flags:[],chat:[],votes:[]}
  join(g,uid,nick)
  return g
@@ -33,7 +33,7 @@ export function open(p:Pack,code:string,uid:string,nick:string):Game{
 const at=(g:Game,seat:string)=>g.players.find(m=>m.seat===seat)!
 const clock=(g:Game,p:Pack)=>{
  const n=Math.max(0,p.total-g.elapsed)
- return g.story==='train'?'还剩 '+n+' 段':String(Math.floor(n/2)).padStart(2,'0')+':'+(n%2?'30':'00')
+ return g.cast==='train'?'还剩 '+n+' 段':String(Math.floor(n/2)).padStart(2,'0')+':'+(n%2?'30':'00')
 }
 function matches(tags:Set<string>,when=''){
  return when.split('|').some(group=>group.trim().split(/\s+/).every(t=>!t||(t.startsWith('!')?!tags.has(t.slice(1)):tags.has(t))))
@@ -82,7 +82,7 @@ function runSteps(g:Game,p:Pack,steps:Step[],tags:Set<string>,digit:Digit){
 function enter(g:Game,p:Pack,digit:Digit){
  g.round++;g.pending={}
  const n=p.nodes[g.node],scope=n.private?n.actors:undefined
- if(n.cost)emit(g,'',g.story==='train'?'第 '+(g.elapsed+1)+' 段':clock(g,p),scope,undefined,undefined,true)
+ if(n.cost)emit(g,'',g.cast==='train'?'第 '+(g.elapsed+1)+' 段':clock(g,p),scope,undefined,undefined,true)
  runSteps(g,p,n.enter,tagsFor(g),digit)
 }
 function resolve(g:Game,p:Pack,digit:Digit){
@@ -121,11 +121,11 @@ export function command(g:Game,p:Pack,uid:string,c:Cmd,digit:Digit){
   if(c.type==='unready'){delete m.card;delete m.seat;return}
   if(c.type==='ready'){
    ensure(c.seat&&!g.players.some(u=>u!==m&&u.seat===c.seat),'席位已被选走',409)
-   m.card=validate(g.story,c.seat,c.card)
+   m.card=validate(g.cast,c.seat,c.card)
    m.seat=c.seat;return
   }
   ensure(c.type==='start'&&g.players[0]===m,'请房主开始游戏')
-  ensure(g.players.length===seats(g.story).length&&g.players.every(x=>x.card),'需要所有玩家到齐并准备')
+  ensure(g.players.length===seats(g.cast).length&&g.players.every(x=>x.card),'需要所有玩家到齐并准备')
   g.phase='play'
   // Rejection sampling keeps each d6 face equally likely.
   const d6=():number=>{let v=digit();while(v>=6)v=digit();return v+1}
@@ -148,7 +148,7 @@ export function command(g:Game,p:Pack,uid:string,c:Cmd,digit:Digit){
 export function view(g:Game,p:Pack,uid:string,ai:boolean,online:Set<string>=new Set()):Room{
  const m=player(g,uid),seat=m.seat??'',n=p.nodes[g.node],active=g.phase==='play'
  const canAct=!!(active&&seat&&n.actors.includes(seat)),hidden=active&&n.private&&!canAct
- const roster=seats(g.story)
+ const roster=seats(g.cast)
  const list=g.players.map(u=>({id:u.id,nick:u.nick,seat:u.seat,name:u.card?.name,ready:!!u.card,online:online.has(u.uid)||u.uid===uid,host:g.players[0]===u,
   submitted:!hidden&&active&&u.seat&&n.actors.includes(u.seat)?!!g.pending[u.seat]:undefined}))
  return {code:g.code,story:g.story,version:g.version,me:m.id,members:list,capacity:roster.length,phase:g.phase,

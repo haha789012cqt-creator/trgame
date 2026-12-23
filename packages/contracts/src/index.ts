@@ -1,4 +1,5 @@
-export type Story='train'|'tape'
+export type Story=string
+export type StoryInfo={title:string;genre:string;players:number;playersLabel:string;time:string;spot:string;clockLabel:string;intro:string[];rules:string[]}
 export type Level='crit'|'extreme'|'hard'|'regular'|'fail'|'fumble'
 export type Roll={ id:string;what:string;skill:number;difficulty:'普通'|'困难'|'极难';level:Level;success:boolean;ones:number;tens:number[];vals:number[];pick:number;value:number;bonus:number }
 export type Card={name:string;attr:number[];occ:Record<string,number>;int:Record<string,number>;bio?:string}
@@ -17,4 +18,4 @@ export type Room={
  chat:{id:string;who:string;text:string;to?:string;mine:boolean}[];
  ending?:string;summary?:string;reveal?:string;votes?:number;voted?:boolean;ai:boolean
 }
-export type Home={name:string;loggedIn:boolean;rooms:{code:string;story:Story;phase:string;title:string;clock:string}[];ai:boolean}
+export type Home={catalog:Record<string,StoryInfo>;name:string;loggedIn:boolean;rooms:{code:string;story:Story;phase:string;title:string;clock:string}[];ai:boolean}
