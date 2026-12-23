@@ -1,168 +1,359 @@
-import type {Room,RecordLine,Card,Roll,Story} from '../../contracts/src/index.js'
-import {seats,validate,skills,BASE} from './cards.js'
-import {roll} from './dice.js'
-import type {Pack,Step,Option} from './pack.js'
-import {ensure,GameError} from './error.js'
-export type Player={uid:string;id:string;nick:string;seat?:string;card?:Card;luck?:number}
-export type Move={id:string;label:string;text?:string;silent?:boolean;reaction?:string}
-type Log=RecordLine&{to?:string;seat?:string}
-type Note={id:string;text:string;readers:string[]}
-export type Game={
- code:string;story:Story;cast:string;node:string;phase:Room['phase'];seq:number;version:number;round:number;elapsed:number;
- players:Player[];pending:Record<string,Move>;feed:Log[];clues:Note[];chat:(Omit<Room['chat'][number],'mine'>&{from:string})[];
- flags:string[];votes:string[];ending?:string;summary?:string
+import type { Room, RecordLine, Card, Roll, Story } from '../../contracts/src/index.js'
+import { seats, validate, skills, BASE } from './cards.js'
+import { roll } from './dice.js'
+import type { Pack, Step, Option } from './pack.js'
+import { ensure, GameError } from './error.js'
+export type Player = { uid: string; id: string; nick: string; seat?: string; card?: Card; luck?: number }
+export type Move = { id: string; label: string; text?: string; silent?: boolean; reaction?: string }
+type Log = RecordLine & { to?: string; seat?: string }
+type Note = { id: string; text: string; readers: string[] }
+export type Game = {
+  code: string
+  story: Story
+  cast: string
+  node: string
+  phase: Room['phase']
+  seq: number
+  version: number
+  round: number
+  elapsed: number
+  players: Player[]
+  pending: Record<string, Move>
+  feed: Log[]
+  clues: Note[]
+  chat: (Omit<Room['chat'][number], 'mine'> & { from: string })[]
+  flags: string[]
+  votes: string[]
+  ending?: string
+  summary?: string
 }
-export type Cmd={type:string;seat?:string;card?:unknown;to?:string;clue?:string;text?:string;round?:number;choice?:string;confirmed?:boolean}
-export const player=(g:Game,uid:string)=>{
- const p=g.players.find(m=>m.uid===uid)
- ensure(p,'请输入昵称加入房间',403)
- return p
+export type Cmd = {
+  type: string
+  seat?: string
+  card?: unknown
+  to?: string
+  clue?: string
+  text?: string
+  round?: number
+  choice?: string
+  confirmed?: boolean
 }
-const nextId=(g:Game)=>String(++g.seq)
-export function join(g:Game,uid:string,nick:string){
- if(g.players.some(x=>x.uid===uid))return
- ensure(g.phase==='lobby'&&g.players.length<seats(g.cast).length,'房间已满或已开局',409)
- g.players.push({id:'p'+nextId(g),uid,nick})
+export const player = (g: Game, uid: string) => {
+  const p = g.players.find((m) => m.uid === uid)
+  ensure(p, '请输入昵称加入房间', 403)
+  return p
 }
-export function open(p:Pack,code:string,uid:string,nick:string):Game{
- const g:Game={code,story:p.story,cast:p.cast??p.story,node:'start',phase:'lobby',seq:0,version:1,round:0,elapsed:0,
- players:[],feed:[],clues:[],pending:{},flags:[],chat:[],votes:[]}
- join(g,uid,nick)
- return g
+const nextId = (g: Game) => String(++g.seq)
+export function join(g: Game, uid: string, nick: string) {
+  if (g.players.some((x) => x.uid === uid)) return
+  ensure(g.phase === 'lobby' && g.players.length < seats(g.cast).length, '房间已满或已开局', 409)
+  g.players.push({ id: 'p' + nextId(g), uid, nick })
 }
-const at=(g:Game,seat:string)=>g.players.find(m=>m.seat===seat)!
-const clock=(g:Game,p:Pack)=>{
- const n=Math.max(0,p.total-g.elapsed)
- return g.cast==='train'?'还剩 '+n+' 段':String(Math.floor(n/2)).padStart(2,'0')+':'+(n%2?'30':'00')
-}
-function matches(tags:Set<string>,when=''){
- return when.split('|').some(group=>group.trim().split(/\s+/).every(t=>!t||(t.startsWith('!')?!tags.has(t.slice(1)):tags.has(t))))
-}
-function tagsFor(g:Game){
- return new Set([...g.flags,'t'+g.elapsed])
-}
-export function options(g:Game,p:Pack,seat:string):Option[]{
- const n=p.nodes[g.node],tags=tagsFor(g)
- if(g.phase!=='play'||!n.actors.includes(seat)||!seat)return []
- return n.options.filter(o=>(!o.actors||o.actors.includes(seat))&&matches(tags,o.when))
-}
-function emit(g:Game,who:string,text:string,to?:string,seat?:string,r?:Roll,segment=false){
- g.feed.push({id:nextId(g),who,text,to,seat,roll:r,segment})
-}
-function give(g:Game,text:string,to:string){
- const readers=g.players.filter(m=>m.seat&&to.includes(m.seat)).map(m=>m.seat!)
- const old=g.clues.find(x=>x.text===text)
- if(old)old.readers=[...new Set([...old.readers,...readers])]
- else g.clues.push({id:nextId(g),text,readers})
-}
-type Digit=()=>number
-function runSteps(g:Game,p:Pack,steps:Step[],tags:Set<string>,digit:Digit){
- const n=p.nodes[g.node]
- for(const s of steps){
-  if(!matches(tags,s.when))continue
-  const to=s.to??(n.private?n.actors:undefined)
-  const visibility=to&&g.players.length>1&&g.players.every(u=>u.seat&&to.includes(u.seat))?undefined:to
-  for(const word of s.clear?.split(' ')??[]){tags.delete(word);g.flags=g.flags.filter(x=>x!==word)}
-  for(const word of s.set?.split(' ')??[]){tags.add(word);if(!g.flags.includes(word))g.flags.push(word)}
-  const check=s.check
-  if(check){
-   const pc=at(g,check.seat)
-   const value=check.override??skills(pc.card!)[check.skill]
-   ensure(value>0,'技能未配置')
-   const r=roll(g.code+'-'+nextId(g),check.skill,value,check.difficulty,check.assist&&matches(tags,check.assist)?1:check.bonus,digit)
-   for(const k of ['crit','extreme','hard','regular','fail','fumble','pass','miss'])tags.delete(k)
-   tags.add(r.level);tags.add(r.success?'pass':'miss')
-   emit(g,pc.card!.name,check.skill+'检定',visibility,pc.seat,r)
+export function open(p: Pack, code: string, uid: string, nick: string): Game {
+  const g: Game = {
+    code,
+    story: p.story,
+    cast: p.cast ?? p.story,
+    node: 'start',
+    phase: 'lobby',
+    seq: 0,
+    version: 1,
+    round: 0,
+    elapsed: 0,
+    players: [],
+    feed: [],
+    clues: [],
+    pending: {},
+    flags: [],
+    chat: [],
+    votes: [],
   }
-  if(s.give){ensure(to,'缺失线索接收者');give(g,s.give,to);emit(g,'线索',s.give,visibility)}
-  if(s.say)emit(g,s.as??'主持',s.say,visibility)
-  if(s.end){g.phase='end';g.ending=s.end;g.summary=s.say??s.end;g.pending={};return}
-  if(s.next){g.node=s.next;return}
- }
+  join(g, uid, nick)
+  return g
 }
-function enter(g:Game,p:Pack,digit:Digit){
- g.round++;g.pending={}
- const n=p.nodes[g.node],scope=n.private?n.actors:undefined
- if(n.cost)emit(g,'',g.cast==='train'?'第 '+(g.elapsed+1)+' 段':clock(g,p),scope,undefined,undefined,true)
- runSteps(g,p,n.enter,tagsFor(g),digit)
+const at = (g: Game, seat: string) => g.players.find((m) => m.seat === seat)!
+const clock = (g: Game, p: Pack) => {
+  const n = Math.max(0, p.total - g.elapsed)
+  return g.cast === 'train'
+    ? '还剩 ' + n + ' 段'
+    : String(Math.floor(n / 2)).padStart(2, '0') + ':' + (n % 2 ? '30' : '00')
 }
-function resolve(g:Game,p:Pack,digit:Digit){
- const n=p.nodes[g.node]
- g.elapsed=Math.min(g.elapsed+n.cost,p.total)
- const tags=tagsFor(g)
- for(const seat of n.actors){
-  const a=g.pending[seat]
-  tags.add('act:'+a.id)
-  tags.add(seat+':'+a.id)
-  if(!a.silent)emit(g,at(g,seat).card!.name,a.text??a.label,n.private?n.actors:undefined,seat)
-  if(a.reaction)emit(g,'主持',a.reaction,n.private?n.actors:undefined)
- }
- runSteps(g,p,n.steps,tags,digit)
- if(g.phase==='play')enter(g,p,digit)
+function matches(tags: Set<string>, when = '') {
+  return when.split('|').some((group) =>
+    group
+      .trim()
+      .split(/\s+/)
+      .every((t) => !t || (t.startsWith('!') ? !tags.has(t.slice(1)) : tags.has(t))),
+  )
 }
-function communicate(g:Game,m:Player,c:Cmd){
- if(c.type==='chat'){
-  ensure(c.text?.trim()&&c.text.length<=500,'请填写聊天消息')
-  ensure(!c.to||g.players.some(u=>u.id===c.to&&u.id!==m.id),'私聊对象不在房间')
-  g.chat.push({id:nextId(g),who:m.card?.name||m.nick,text:c.text!,from:m.id,to:c.to})
-  if(g.chat.length>160)g.chat.shift()
-  return
- }
- const clue=g.clues.find(x=>x.id===c.clue)
- ensure(m.seat&&clue&&clue.readers.includes(m.seat),'无法分享这条线索')
- const recipients=g.players.filter(u=>u.seat&&u.id!==m.id&&(c.to==='all'||u.id===c.to)&&!clue.readers.includes(u.seat)).map(u=>u.seat!)
- ensure(recipients.length,'接收者已收到或不在场')
- clue.readers.push(...recipients)
- emit(g,m.card!.name,'分享线索 · '+clue.text,c.to==='all'?undefined:[m.seat,...recipients].join(''))
+function tagsFor(g: Game) {
+  return new Set([...g.flags, 't' + g.elapsed])
 }
-export function command(g:Game,p:Pack,uid:string,c:Cmd,digit:Digit,reaction?:string){
- const m=player(g,uid),seat=m.seat??''
- if(c.type==='chat'||c.type==='share')return communicate(g,m,c)
- if(g.phase==='lobby'){
-  if(c.type==='leave'){g.players=g.players.filter(x=>x!==m);return}
-  if(c.type==='unready'){delete m.card;delete m.seat;return}
-  if(c.type==='ready'){
-   ensure(c.seat&&!g.players.some(u=>u!==m&&u.seat===c.seat),'席位已被选走',409)
-   m.card=validate(g.cast,c.seat,c.card)
-   m.seat=c.seat;return
+export function options(g: Game, p: Pack, seat: string): Option[] {
+  const n = p.nodes[g.node],
+    tags = tagsFor(g)
+  if (g.phase !== 'play' || !n.actors.includes(seat) || !seat) return []
+  return n.options.filter((o) => (!o.actors || o.actors.includes(seat)) && matches(tags, o.when))
+}
+function emit(
+  g: Game,
+  who: string,
+  text: string,
+  to?: string,
+  seat?: string,
+  r?: Roll,
+  segment = false,
+) {
+  g.feed.push({ id: nextId(g), who, text, to, seat, roll: r, segment })
+}
+function give(g: Game, text: string, to: string) {
+  const readers = g.players.filter((m) => m.seat && to.includes(m.seat)).map((m) => m.seat!)
+  const old = g.clues.find((x) => x.text === text)
+  if (old) old.readers = [...new Set([...old.readers, ...readers])]
+  else g.clues.push({ id: nextId(g), text, readers })
+}
+type Digit = () => number
+function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Digit) {
+  const n = p.nodes[g.node]
+  for (const s of steps) {
+    if (!matches(tags, s.when)) continue
+    const to = s.to ?? (n.private ? n.actors : undefined)
+    const visibility =
+      to && g.players.length > 1 && g.players.every((u) => u.seat && to.includes(u.seat))
+        ? undefined
+        : to
+    for (const word of s.clear?.split(' ') ?? []) {
+      tags.delete(word)
+      g.flags = g.flags.filter((x) => x !== word)
+    }
+    for (const word of s.set?.split(' ') ?? []) {
+      tags.add(word)
+      if (!g.flags.includes(word)) g.flags.push(word)
+    }
+    const check = s.check
+    if (check) {
+      const pc = at(g, check.seat)
+      const value = check.override ?? skills(pc.card!)[check.skill]
+      ensure(value > 0, '技能未配置')
+      const r = roll(
+        g.code + '-' + nextId(g),
+        check.skill,
+        value,
+        check.difficulty,
+        check.assist && matches(tags, check.assist) ? 1 : check.bonus,
+        digit,
+      )
+      for (const k of ['crit', 'extreme', 'hard', 'regular', 'fail', 'fumble', 'pass', 'miss'])
+        tags.delete(k)
+      tags.add(r.level)
+      tags.add(r.success ? 'pass' : 'miss')
+      emit(g, pc.card!.name, check.skill + '检定', visibility, pc.seat, r)
+    }
+    if (s.give) {
+      ensure(to, '缺失线索接收者')
+      give(g, s.give, to)
+      emit(g, '线索', s.give, visibility)
+    }
+    if (s.say) emit(g, s.as ?? '主持', s.say, visibility)
+    if (s.end) {
+      g.phase = 'end'
+      g.ending = s.end
+      g.summary = s.say ?? s.end
+      g.pending = {}
+      return
+    }
+    if (s.next) {
+      g.node = s.next
+      return
+    }
   }
-  ensure(c.type==='start'&&g.players[0]===m,'请房主开始游戏')
-  ensure(g.players.length===seats(g.cast).length&&g.players.every(x=>x.card),'需要所有玩家到齐并准备')
-  g.phase='play'
-  // Rejection sampling keeps each d6 face equally likely.
-  const d6=():number=>{let v=digit();while(v>=6)v=digit();return v+1}
-  for(const u of g.players)u.luck=5*(d6()+d6()+d6())
-  for(const text of p.opening)emit(g,'主持',text)
-  enter(g,p,digit);return
- }
- if(c.type==='vote'&&g.phase==='end'){if(!g.votes.includes(uid))g.votes.push(uid);return}
- const n=p.nodes[g.node]
- ensure(g.phase==='play'&&c.round===g.round,'这一轮已经结束，已为你刷新',409)
- ensure(seat&&n.actors.includes(seat),'当前轮由其他玩家行动',403)
- if(c.type==='withdraw'){delete g.pending[seat];return}
- ensure(c.type==='submit','操作不可用')
- const a:Option|undefined=c.choice==='@roleplay'&&reaction&&n.free&&n.cost&&c.text?
-   {id:'@roleplay',label:'自由行动'}:options(g,p,seat).find(o=>o.id===c.choice&&(!o.hidden||c.text))
- if(!a)throw new GameError('这个行动暂时无法执行，请换个具体做法')
- ensure(!a.confirm||c.confirmed,'此选择无法撤销，请使用对应选项并确认')
- g.pending[seat]={id:a.id,label:a.label,text:c.text,silent:a.silent,reaction}
- if([...n.actors].every(id=>g.pending[id]))resolve(g,p,digit)
 }
-export function view(g:Game,p:Pack,uid:string,ai:boolean,online:Set<string>=new Set()):Room{
- const m=player(g,uid),seat=m.seat??'',n=p.nodes[g.node],active=g.phase==='play'
- const canAct=!!(active&&seat&&n.actors.includes(seat)),hidden=active&&n.private&&!canAct
- const roster=seats(g.cast)
- const list=g.players.map(u=>({id:u.id,nick:u.nick,seat:u.seat,name:u.card?.name,ready:!!u.card,online:online.has(u.uid)||u.uid===uid,host:g.players[0]===u,
-  submitted:!hidden&&active&&u.seat&&n.actors.includes(u.seat)?!!g.pending[u.seat]:undefined}))
- return {code:g.code,story:g.story,version:g.version,me:m.id,members:list,capacity:roster.length,phase:g.phase,
-  seats:roster,base:BASE,card:m.card,skills:m.card?skills(m.card):undefined,hp:m.card?Math.floor((m.card.attr[1]+m.card.attr[2])/10):undefined,luck:m.luck,
-  round:hidden?0:g.round,clock:clock(g,p),left:p.total-g.elapsed,total:p.total,scene:hidden?p.scene:n.scene??p.scene,
-  canAct,privateTurn:canAct&&n.private,prompt:active&&!hidden?n.prompt:'',choices:options(g,p,seat).filter(o=>!o.hidden).map(({id,label,hint,confirm})=>({id,label,hint,confirm})),
-  free:canAct&&n.free,pending:g.pending[seat]?.text??g.pending[seat]?.label,waiting:active&&!canAct?hidden?'主持正在处理场景':'等待本轮行动者做决定':undefined,
-  submittedCount:active&&!hidden?Object.keys(g.pending).length:undefined,requiredCount:active&&!hidden?n.actors.length:undefined,
-  feed:g.feed.filter(x=>!x.to||seat&&x.to.includes(seat)).map(({id,who,text,to,roll,segment,seat:s})=>({id,who,text,roll,segment,private:!!to,mine:s===seat})),
-  clues:g.clues.filter(x=>x.readers.includes(seat)).map(({id,text,readers})=>({id,text,shared:readers.length===g.players.length})),
-  chat:g.chat.filter(x=>!x.to||x.to===m.id||x.from===m.id).map(({from,...x})=>({...x,mine:from===m.id})),
-  ending:g.ending,summary:g.summary,votes:g.votes.length,voted:g.votes.includes(uid),
-  reveal:g.phase==='end'&&g.votes.length===g.players.length?p.truth:undefined,ai}
+function enter(g: Game, p: Pack, digit: Digit) {
+  g.round++
+  g.pending = {}
+  const n = p.nodes[g.node],
+    scope = n.private ? n.actors : undefined
+  if (n.cost)
+    emit(
+      g,
+      '',
+      g.cast === 'train' ? '第 ' + (g.elapsed + 1) + ' 段' : clock(g, p),
+      scope,
+      undefined,
+      undefined,
+      true,
+    )
+  runSteps(g, p, n.enter, tagsFor(g), digit)
+}
+function resolve(g: Game, p: Pack, digit: Digit) {
+  const n = p.nodes[g.node]
+  g.elapsed = Math.min(g.elapsed + n.cost, p.total)
+  const tags = tagsFor(g)
+  for (const seat of n.actors) {
+    const a = g.pending[seat]
+    tags.add('act:' + a.id)
+    tags.add(seat + ':' + a.id)
+    if (!a.silent)
+      emit(g, at(g, seat).card!.name, a.text ?? a.label, n.private ? n.actors : undefined, seat)
+    if (a.reaction) emit(g, '主持', a.reaction, n.private ? n.actors : undefined)
+  }
+  runSteps(g, p, n.steps, tags, digit)
+  if (g.phase === 'play') enter(g, p, digit)
+}
+function communicate(g: Game, m: Player, c: Cmd) {
+  if (c.type === 'chat') {
+    ensure(c.text?.trim() && c.text.length <= 500, '请填写聊天消息')
+    ensure(!c.to || g.players.some((u) => u.id === c.to && u.id !== m.id), '私聊对象不在房间')
+    g.chat.push({ id: nextId(g), who: m.card?.name || m.nick, text: c.text!, from: m.id, to: c.to })
+    if (g.chat.length > 160) g.chat.shift()
+    return
+  }
+  const clue = g.clues.find((x) => x.id === c.clue)
+  ensure(m.seat && clue && clue.readers.includes(m.seat), '无法分享这条线索')
+  const recipients = g.players
+    .filter(
+      (u) =>
+        u.seat && u.id !== m.id && (c.to === 'all' || u.id === c.to) && !clue.readers.includes(u.seat),
+    )
+    .map((u) => u.seat!)
+  ensure(recipients.length, '接收者已收到或不在场')
+  clue.readers.push(...recipients)
+  emit(
+    g,
+    m.card!.name,
+    '分享线索 · ' + clue.text,
+    c.to === 'all' ? undefined : [m.seat, ...recipients].join(''),
+  )
+}
+export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, reaction?: string) {
+  const m = player(g, uid),
+    seat = m.seat ?? ''
+  if (c.type === 'chat' || c.type === 'share') return communicate(g, m, c)
+  if (g.phase === 'lobby') {
+    if (c.type === 'leave') {
+      g.players = g.players.filter((x) => x !== m)
+      return
+    }
+    if (c.type === 'unready') {
+      delete m.card
+      delete m.seat
+      return
+    }
+    if (c.type === 'ready') {
+      ensure(c.seat && !g.players.some((u) => u !== m && u.seat === c.seat), '席位已被选走', 409)
+      m.card = validate(g.cast, c.seat, c.card)
+      m.seat = c.seat
+      return
+    }
+    ensure(c.type === 'start' && g.players[0] === m, '请房主开始游戏')
+    ensure(
+      g.players.length === seats(g.cast).length && g.players.every((x) => x.card),
+      '需要所有玩家到齐并准备',
+    )
+    g.phase = 'play'
+    // Rejection sampling keeps each d6 face equally likely.
+    const d6 = (): number => {
+      let v = digit()
+      while (v >= 6) v = digit()
+      return v + 1
+    }
+    for (const u of g.players) u.luck = 5 * (d6() + d6() + d6())
+    for (const text of p.opening) emit(g, '主持', text)
+    enter(g, p, digit)
+    return
+  }
+  if (c.type === 'vote' && g.phase === 'end') {
+    if (!g.votes.includes(uid)) g.votes.push(uid)
+    return
+  }
+  const n = p.nodes[g.node]
+  ensure(g.phase === 'play' && c.round === g.round, '这一轮已经结束，已为你刷新', 409)
+  ensure(seat && n.actors.includes(seat), '当前轮由其他玩家行动', 403)
+  if (c.type === 'withdraw') {
+    delete g.pending[seat]
+    return
+  }
+  ensure(c.type === 'submit', '操作不可用')
+  const a: Option | undefined =
+    c.choice === '@roleplay' && reaction && n.free && n.cost && c.text
+      ? { id: '@roleplay', label: '自由行动' }
+      : options(g, p, seat).find((o) => o.id === c.choice && (!o.hidden || c.text))
+  if (!a) throw new GameError('这个行动暂时无法执行，请换个具体做法')
+  ensure(!a.confirm || c.confirmed, '此选择无法撤销，请使用对应选项并确认')
+  g.pending[seat] = { id: a.id, label: a.label, text: c.text, silent: a.silent, reaction }
+  if ([...n.actors].every((id) => g.pending[id])) resolve(g, p, digit)
+}
+export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<string> = new Set()): Room {
+  const m = player(g, uid),
+    seat = m.seat ?? '',
+    n = p.nodes[g.node],
+    active = g.phase === 'play'
+  const canAct = !!(active && seat && n.actors.includes(seat)),
+    hidden = active && n.private && !canAct
+  const roster = seats(g.cast)
+  const list = g.players.map((u) => ({
+    id: u.id,
+    nick: u.nick,
+    seat: u.seat,
+    name: u.card?.name,
+    ready: !!u.card,
+    online: online.has(u.uid) || u.uid === uid,
+    host: g.players[0] === u,
+    submitted:
+      !hidden && active && u.seat && n.actors.includes(u.seat) ? !!g.pending[u.seat] : undefined,
+  }))
+  return {
+    code: g.code,
+    story: g.story,
+    version: g.version,
+    me: m.id,
+    members: list,
+    capacity: roster.length,
+    phase: g.phase,
+    seats: roster,
+    base: BASE,
+    card: m.card,
+    skills: m.card ? skills(m.card) : undefined,
+    hp: m.card ? Math.floor((m.card.attr[1] + m.card.attr[2]) / 10) : undefined,
+    luck: m.luck,
+    round: hidden ? 0 : g.round,
+    clock: clock(g, p),
+    left: p.total - g.elapsed,
+    total: p.total,
+    scene: hidden ? p.scene : (n.scene ?? p.scene),
+    canAct,
+    privateTurn: canAct && n.private,
+    prompt: active && !hidden ? n.prompt : '',
+    choices: options(g, p, seat)
+      .filter((o) => !o.hidden)
+      .map(({ id, label, hint, confirm }) => ({ id, label, hint, confirm })),
+    free: canAct && n.free,
+    pending: g.pending[seat]?.text ?? g.pending[seat]?.label,
+    waiting: active && !canAct ? (hidden ? '主持正在处理场景' : '等待本轮行动者做决定') : undefined,
+    submittedCount: active && !hidden ? Object.keys(g.pending).length : undefined,
+    requiredCount: active && !hidden ? n.actors.length : undefined,
+    feed: g.feed
+      .filter((x) => !x.to || (seat && x.to.includes(seat)))
+      .map(({ id, who, text, to, roll, segment, seat: s }) => ({
+        id,
+        who,
+        text,
+        roll,
+        segment,
+        private: !!to,
+        mine: s === seat,
+      })),
+    clues: g.clues
+      .filter((x) => x.readers.includes(seat))
+      .map(({ id, text, readers }) => ({ id, text, shared: readers.length === g.players.length })),
+    chat: g.chat
+      .filter((x) => !x.to || x.to === m.id || x.from === m.id)
+      .map(({ from, ...x }) => ({ ...x, mine: from === m.id })),
+    ending: g.ending,
+    summary: g.summary,
+    votes: g.votes.length,
+    voted: g.votes.includes(uid),
+    reveal: g.phase === 'end' && g.votes.length === g.players.length ? p.truth : undefined,
+    ai,
+  }
 }

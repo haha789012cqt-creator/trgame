@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
-  "engines": {"node": ">=22.16"},
+  "engines": {
+    "node": ">=22.16"
+  },
   "scripts": {
     "dev": "node --watch --import tsx apps/server/src/main.ts",
     "dev:web": "vite --config vite.config.ts",
@@ -15,12 +17,30 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
-    "@nestjs/common": "^11.1.11", "@nestjs/core": "^11.1.11", "@nestjs/platform-express": "^11.1.11",
-    "pg": "^8.16.3", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.2", "socket.io": "^4.8.3", "zod": "^4.2.1"
+    "@nestjs/common": "^11.1.11",
+    "@nestjs/core": "^11.1.11",
+    "@nestjs/platform-express": "^11.1.11",
+    "pg": "^8.16.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "socket.io": "^4.8.3",
+    "zod": "^4.2.1"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.1","eslint": "^9.39.1","typescript-eslint": "^8.50.0",
-    "@types/express": "^5.0.5", "@types/node": "^24.10.4","@types/pg":"^8.16.0","@types/react":"^19.2.5","@types/react-dom":"^19.2.3",
-    "react":"^19.2.3","react-dom":"^19.2.3","socket.io-client":"^4.8.3","tsx":"^4.21.0","typescript":"~5.9.3","vite":"^7.3.0","@vitejs/plugin-react":"^5.1.2"
+    "@eslint/js": "^9.39.1",
+    "eslint": "^9.39.1",
+    "typescript-eslint": "^8.50.0",
+    "@types/express": "^5.0.5",
+    "@types/node": "^24.10.4",
+    "@types/pg": "^8.16.0",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "socket.io-client": "^4.8.3",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "@vitejs/plugin-react": "^5.1.2"
   }
 }

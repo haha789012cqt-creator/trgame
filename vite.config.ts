@@ -1,9 +1,14 @@
-import {defineConfig} from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 export default defineConfig({
-  root:'apps/web',base:'/trgame/',plugins:[react()],
-  server:{host:'127.0.0.1',proxy:{
-    '/trgame/api':{target:'http://127.0.0.1:8120',rewrite:p=>p.slice(7)},
-    '/trgame/socket.io':{target:'http://127.0.0.1:8120',ws:true,rewrite:p=>p.slice(7)}
-  }}
+  root: 'apps/web',
+  base: '/trgame/',
+  plugins: [react()],
+  server: {
+    host: '127.0.0.1',
+    proxy: {
+      '/trgame/api': { target: 'http://127.0.0.1:8120', rewrite: (p) => p.slice(7) },
+      '/trgame/socket.io': { target: 'http://127.0.0.1:8120', ws: true, rewrite: (p) => p.slice(7) },
+    },
+  },
 })

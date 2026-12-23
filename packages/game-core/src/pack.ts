@@ -1,41 +1,110 @@
-import {z} from 'zod'
-import {ensure} from './error.js'
-const str=z.string()
-const key=str.regex(/^[a-zA-Z][\w-]*$/)
-const option=z.object({
- id:key,label:str,hint:str.optional(),actors:str.optional(),when:str.optional(),hidden:z.boolean().optional(),
- confirm:z.boolean().optional(),terms:z.array(str).optional(),silent:z.boolean().optional()
-}).strict()
-const step=z.object({
- when:str.optional(),set:str.optional(),clear:str.optional(),say:str.optional(),as:str.optional(),
- to:str.optional(),give:str.optional(),next:key.optional(),end:str.optional(),
- check:z.object({seat:str,skill:str,override:z.number().int().min(1).max(99).optional(),
-  difficulty:z.enum(['普通','困难','极难']).default('普通'),assist:str.optional(),bonus:z.number().min(-2).max(2).default(0)}).optional()
-}).strict()
-const node=z.object({actors:str,private:z.boolean().optional(),cost:z.number().int().min(0).max(1).default(0),
- scene:str.optional(),prompt:str,options:z.array(option),free:z.boolean().default(true),steps:z.array(step).min(1),
- enter:z.array(step).default([]),message:z.boolean().default(false)
-}).strict()
-export const packSchema=z.object({
- story:key,cast:z.enum(['train','tape']).optional(),
- info:z.object({genre:str.optional(),intro:z.array(str).optional(),rules:z.array(str).optional(),
- time:str.optional(),spot:str.regex(/^#[\da-fA-F]{6}$/).optional(),clockLabel:str.optional()}).optional(),title:str,scene:str,total:z.number().int().positive(),opening:z.array(str),truth:str,
- nodes:z.record(key,node)
-}).strict().superRefine((p,ctx)=>{
- if(!p.nodes.start)ctx.addIssue({code:'custom',message:'缺少开场节点'})
- for(const [id,n] of Object.entries(p.nodes)){
-  if(!n.options.length||!n.steps.some(s=>s.next||s.end))ctx.addIssue({code:'custom',message:id+' 缺少行动或后续节点'})
-  if(!n.cost&&n.steps.some(s=>s.next===id))ctx.addIssue({code:'custom',message:id+' 不耗时的自循环'})
-  if(n.enter.some(s=>s.next||s.end||s.check))ctx.addIssue({code:'custom',message:id+' 开场只能展示信息'})
-  const allowed=(p.cast??p.story)==='train'?'ABCD':'S'
-  const audience=[...n.actors,...n.options.flatMap(o=>[...o.actors??'']),...[...n.steps,...n.enter].flatMap(s=>[...(s.to??''),...(s.check?.seat??'')])]
-  if(!n.actors||audience.some(k=>!allowed.includes(k))||new Set(n.actors).size!==n.actors.length)
-   ctx.addIssue({code:'custom',message:id+' 席位无效'})
-  if(new Set(n.options.map(o=>o.id)).size!==n.options.length)ctx.addIssue({code:'custom',message:id+' 行动重复'})
-  if(n.steps.some(s=>s.next&&!Object.hasOwn(p.nodes,s.next)))ctx.addIssue({code:'custom',message:id+' 后继不存在'})
- }
-})
-export type Pack=z.infer<typeof packSchema>
-export type Step=z.infer<typeof step>
-export type Option=z.infer<typeof option>
-export function verifyPack(p:Pack,story:string){ensure(p.story===story,'剧本编号不符');return p}
+import { z } from 'zod'
+import { ensure } from './error.js'
+const str = z.string()
+const key = str.regex(/^[a-zA-Z][\w-]*$/)
+const option = z
+  .object({
+    id: key,
+    label: str,
+    hint: str.optional(),
+    actors: str.optional(),
+    when: str.optional(),
+    hidden: z.boolean().optional(),
+    confirm: z.boolean().optional(),
+    terms: z.array(str).optional(),
+    silent: z.boolean().optional(),
+  })
+  .strict()
+const step = z
+  .object({
+    when: str.optional(),
+    set: str.optional(),
+    clear: str.optional(),
+    say: str.optional(),
+    as: str.optional(),
+    to: str.optional(),
+    give: str.optional(),
+    next: key.optional(),
+    end: str.optional(),
+    check: z
+      .object({
+        seat: str,
+        skill: str,
+        override: z.number().int().min(1).max(99).optional(),
+        difficulty: z.enum(['普通', '困难', '极难']).default('普通'),
+        assist: str.optional(),
+        bonus: z.number().min(-2).max(2).default(0),
+      })
+      .optional(),
+  })
+  .strict()
+const node = z
+  .object({
+    actors: str,
+    private: z.boolean().optional(),
+    cost: z.number().int().min(0).max(1).default(0),
+    scene: str.optional(),
+    prompt: str,
+    options: z.array(option),
+    free: z.boolean().default(true),
+    steps: z.array(step).min(1),
+    enter: z.array(step).default([]),
+    message: z.boolean().default(false),
+  })
+  .strict()
+export const packSchema = z
+  .object({
+    story: key,
+    cast: z.enum(['train', 'tape']).optional(),
+    info: z
+      .object({
+        genre: str.optional(),
+        intro: z.array(str).optional(),
+        rules: z.array(str).optional(),
+        time: str.optional(),
+        spot: str.regex(/^#[\da-fA-F]{6}$/).optional(),
+        clockLabel: str.optional(),
+      })
+      .optional(),
+    title: str,
+    scene: str,
+    total: z.number().int().positive(),
+    opening: z.array(str),
+    truth: str,
+    nodes: z.record(key, node),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    if (!p.nodes.start) ctx.addIssue({ code: 'custom', message: '缺少开场节点' })
+    for (const [id, n] of Object.entries(p.nodes)) {
+      if (!n.options.length || !n.steps.some((s) => s.next || s.end))
+        ctx.addIssue({ code: 'custom', message: id + ' 缺少行动或后续节点' })
+      if (!n.cost && n.steps.some((s) => s.next === id))
+        ctx.addIssue({ code: 'custom', message: id + ' 不耗时的自循环' })
+      if (n.enter.some((s) => s.next || s.end || s.check))
+        ctx.addIssue({ code: 'custom', message: id + ' 开场只能展示信息' })
+      const allowed = (p.cast ?? p.story) === 'train' ? 'ABCD' : 'S'
+      const audience = [
+        ...n.actors,
+        ...n.options.flatMap((o) => [...(o.actors ?? '')]),
+        ...[...n.steps, ...n.enter].flatMap((s) => [...(s.to ?? ''), ...(s.check?.seat ?? '')]),
+      ]
+      if (
+        !n.actors ||
+        audience.some((k) => !allowed.includes(k)) ||
+        new Set(n.actors).size !== n.actors.length
+      )
+        ctx.addIssue({ code: 'custom', message: id + ' 席位无效' })
+      if (new Set(n.options.map((o) => o.id)).size !== n.options.length)
+        ctx.addIssue({ code: 'custom', message: id + ' 行动重复' })
+      if (n.steps.some((s) => s.next && !Object.hasOwn(p.nodes, s.next)))
+        ctx.addIssue({ code: 'custom', message: id + ' 后继不存在' })
+    }
+  })
+export type Pack = z.infer<typeof packSchema>
+export type Step = z.infer<typeof step>
+export type Option = z.infer<typeof option>
+export function verifyPack(p: Pack, story: string) {
+  ensure(p.story === story, '剧本编号不符')
+  return p
+}
