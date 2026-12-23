@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
+import { ApiError, get, messageOf, post } from './api';
+import type { RecordLine, Room } from './contract';
+
+export const lineKey = (l: RecordLine) => (l.roll ? `r:${l.roll.id}` : l.id);
+
+type Status = 'loading' | 'join' | 'gone' | 'ready';
+interface State {
+  status: Status;
+  room: Room | null;
+  /** 当前数据来自第几次请求，同版本时用来判断先后 */
+  seq: number;
+  /** 不需要播放动画的记录：初次加载，或断线期间错过的 */
+  quiet: ReadonlySet<string>;
+  message: string;
+  offline: boolean;
+}
+const START: State = { status: 'loading', room: null, seq: 0, quiet: new Set(), message: '', offline: false };
+const POLL_MS = 10_000;
+
+export type Command = (type: string, fields?: Record<string, unknown>) => Promise<boolean>;
+
+export function useRoom(code: string, onError: (message: string, kind: string) => void) {
+  const report = useRef(onError);
+  useEffect(() => { report.current = onError; });
+  const [state, setState] = useState<State>(START);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const seq = useRef(0);
+  const alive = useRef(true);
+  const loading = useRef(false);
+  const again = useRef(false);
+  const quietNext = useRef(false);
+  const running = useRef(new Set<string>());
+  const left = useRef(false);
+
+  const accept = useCallback((next: Room, from: number, quietly: boolean) => {
+    if (!alive.current || !next || next.code !== code) return;
+    setState(s => {
+      const prev = s.room;
+      // 过期的响应不能盖掉更新的版本
+      if (prev && (next.version < prev.version || (next.version === prev.version && from < s.seq))) return s.offline ? { ...s, offline: false } : s;
+      let quiet = s.quiet;
+      if (!prev || quietly) {
+        const had = new Set(prev?.feed.map(lineKey));
+        quiet = new Set([...quiet, ...next.feed.map(lineKey).filter(k => !had.has(k))]);
+      }
+      return { status: 'ready', room: next, seq: from, quiet, message: '', offline: false };
+    });
+  }, [code]);
+
+  const refresh = useCallback(async () => {
+    if (left.current) return;
+    if (loading.current) { again.current = true; return; }
+    loading.current = true;
+    do {
+      again.current = false;
+      const from = ++seq.current, quietly = quietNext.current;
+      quietNext.current = false;
+      try {
+        accept(await get<Room>(`/rooms/${code}`), from, quietly);
+      } catch (e) {
+        if (!alive.current) break;
+        const status = e instanceof ApiError ? e.status : -1;
+        if (status === 403) setState({ ...START, status: 'join' });
+        else if (status === 404) setState({ ...START, status: 'gone', message: messageOf(e) });
+        else {
+          quietNext.current = true;
+          setState(s => (s.room ? { ...s, offline: true } : s.status === 'join' ? s : { ...s, status: 'gone', message: messageOf(e) }));
+        }
+      }
+    } while (again.current && alive.current && !left.current);
+    loading.current = false;
+  }, [accept, code]);
+
+  useEffect(() => {
+    alive.current = true;
+    void refresh();
+    return () => { alive.current = false; };
+  }, [refresh]);
+
+  /* 进房之后再连，握手时才带得上房间身份 */
+  const seated = state.status === 'ready';
+  useEffect(() => {
+    if (!seated) return;
+    const socket = io({ path: '/trgame/socket.io/', withCredentials: true, forceNew: true });
+    let dropped = false;
+    socket.on('connect', () => { if (dropped) quietNext.current = true; dropped = false; void refresh(); });
+    socket.on('disconnect', () => { dropped = true; });
+    socket.on('changed', () => void refresh());
+    const timer = window.setInterval(() => void refresh(), POLL_MS);
+    const wake = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    return () => {
+      socket.disconnect();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
+    };
+  }, [seated, refresh]);
+
+  const run = useCallback(async (key: string, work: () => Promise<void>) => {
+    if (running.current.has(key)) return false;
+    running.current.add(key);
+    setBusy(new Set(running.current));
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      if (alive.current) { report.current(messageOf(e), key); void refresh(); }
+      return false;
+    } finally {
+      running.current.delete(key);
+      if (alive.current) setBusy(new Set(running.current));
+    }
+  }, [refresh]);
+
+  const command = useCallback<Command>((type, fields = {}) => run(type, async () => {
+    const from = ++seq.current;
+    if (type === 'leave') left.current = true;
+    try {
+      const next = await post<Room>(`/rooms/${code}/command`, { type, ...fields });
+      if (type !== 'leave') accept(next, from, false);
+    } catch (e) {
+      left.current = false;
+      throw e;
+    }
+  }), [accept, code, run]);
+
+  const join = useCallback((nick: string) => run('join', async () => {
+    const from = ++seq.current;
+    accept(await post<Room>('/join', { code, nick }), from, true);
+  }), [accept, code, run]);
+
+  return { ...state, busy, command, join, refresh };
+}

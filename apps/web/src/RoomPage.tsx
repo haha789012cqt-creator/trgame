@@ -1,0 +1,80 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import type { Room } from './contract';
+import { DiceTable } from './dice';
+import { defaultNick, NICK_MAX } from './Library';
+import { Lobby } from './Lobby';
+import { goLibrary, type Page, type Where } from './nav';
+import { writePref } from './prefs';
+import { Recap } from './Recap';
+import { Table } from './Table';
+import { Modal } from './ui';
+import { useReveal } from './useReveal';
+import { useRoom, type Command } from './useRoom';
+
+export interface RoomProps { room: Room; busy: ReadonlySet<string>; command: Command }
+
+function JoinDialog({ code, homeName, busy, serverError, onJoin }: { code: string; homeName: string; busy: boolean; serverError: string; onJoin: (nick: string) => Promise<boolean> }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const nick = typed ?? defaultNick(homeName); // 名字可能比弹窗晚到
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const name = nick.trim();
+    if (!name) { setError('先填个昵称'); return; }
+    if (await onJoin(name)) writePref('nick', name);
+  };
+  return (
+    <Modal label="加入房间" onClose={goLibrary}>
+      <form className="box" onSubmit={submit}>
+        <h2>坐到这一桌</h2>
+        <p className="inv"><span>房间码</span><b>{code}</b></p>
+        <label className="fld">你的昵称<input autoFocus value={nick} maxLength={NICK_MAX} autoComplete="nickname" onChange={e => { setTyped(e.target.value); setError(''); }} /></label>
+        {(error || serverError) && <p className="err" role="alert">{error || serverError}</p>}
+        <div className="row">
+          <button className="btn" disabled={busy}>{busy ? '正在入座' : '加入房间'}</button>
+          <button type="button" className="btn alt" onClick={goLibrary}>返回书架</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function RoomPage({ code, homeName, setWhere, onError }: { code: string; homeName: string; setWhere: (w: Where) => void; onError: (m: string) => void }) {
+  const [joinError, setJoinError] = useState('');
+  const { room, status, quiet, message, offline, busy, command, join, refresh } = useRoom(code, (m, kind) => { if (kind === 'join') setJoinError(m); else onError(m); });
+  const reveal = useReveal(room?.feed ?? [], quiet, !!room && room.phase !== 'lobby');
+  // 进来时已经结束就直接看复盘；在桌边等到结局的，自己点过去
+  const [recap, setRecap] = useState<boolean | null>(null);
+  const phase = room?.phase;
+  if (phase && recap === null) setRecap(phase === 'end');
+
+  const story = room?.story;
+  const page: Page = phase === 'lobby' ? 'room' : phase === 'end' && recap ? 'recap' : phase ? 'table' : 'library';
+  useEffect(() => { setWhere({ page, story, code: story && code }); }, [page, story, code, setWhere]);
+
+  if (status === 'join') {
+    return (
+      <div className="void">
+        <JoinDialog code={code} homeName={homeName} busy={busy.has('join')} serverError={joinError} onJoin={nick => { setJoinError(''); return join(nick); }} />
+      </div>
+    );
+  }
+  if (!room) {
+    return (
+      <div className="void">
+        {status === 'loading'
+          ? <div className="busy"><i /><p>正在找这个房间</p></div>
+          : <><h1>进不去这个房间</h1><p className="err" role="alert">{message}</p><div className="row"><button type="button" className="btn" onClick={() => void refresh()}>再试一次</button><button type="button" className="btn alt" onClick={goLibrary}>返回书架</button></div></>}
+      </div>
+    );
+  }
+  const props: RoomProps = { room, busy, command };
+  const me = room.members.find(m => m.id === room.me);
+  return (
+    <>
+      {offline && <p className="offline" role="status">连接断开，正在重新连接</p>}
+      {page === 'room' ? <Lobby {...props} /> : page === 'recap' ? <Recap {...props} onBack={() => setRecap(false)} /> : <Table {...props} reveal={reveal} onRecap={() => setRecap(true)} />}
+      {page === 'table' && reveal.myRoll?.roll && <DiceTable key={reveal.currentKey} roll={reveal.myRoll.roll} who={me?.name || me?.nick || '你'} onDone={reveal.next} />}
+    </>
+  );
+}
