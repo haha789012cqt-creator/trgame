@@ -1,0 +1,12 @@
+{
+ "title":"零号站的末班车 · 公开演练","story":"train","scene":"出发前的训练车厢","total":2,
+ "opening":["这是公开演练版。四名乘务员就位，请在发车前检查各自的设备。"],"truth":"四人提交后，只有司机能确认。",
+ "nodes":{
+  "start":{"actors":"ABCD","cost":1,"prompt":"检查手边设备","options":[{"id":"look","label":"查看设备","terms":["检查"]},{"id":"wait","label":"观望"}],
+   "steps":[{"when":"B:look","check":{"seat":"B","skill":"机械维修"}},{"when":"pass","say":"检修灯亮起。"},{"give":"司机专线接通。","to":"A"},{"next":"radio"}]},
+  "radio":{"actors":"A","private":true,"prompt":"需要向大家通报吗？","options":[{"id":"open","label":"公放"},{"id":"close","label":"挂断"}],
+   "steps":[{"when":"act:open","say":"全车听见了一声长鸣。","to":"ABCD"},{"next":"leave"}]},
+  "leave":{"actors":"A","free":false,"prompt":"发车后不能撤销","options":[{"id":"go","label":"发车","confirm":true},{"id":"no","label":"留在站台"}],
+    "steps":[{"when":"act:go","say":"列车离开车站。","end":"出发"},{"say":"列车停在站台。","end":"留守"}]}
+ }
+}

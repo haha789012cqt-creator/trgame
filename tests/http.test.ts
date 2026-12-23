@@ -1,0 +1,54 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {io} from 'socket.io-client'
+import {randomUUID} from 'node:crypto'
+import {serve} from '../apps/server/src/app.js'
+import type {Room} from '../packages/contracts/src/index.js'
+test('live PG, member-scoped HTTP, socket, idempotence and saved progress',{skip:process.env.TR_TEST_DB!=='yes',timeout:25000},async t=>{
+ assert.ok(process.env.PGDATABASE?.endsWith('_test'))
+ let server=await serve(0)
+ t.after(async()=>server.close())
+ const next=()=>randomUUID()
+ const cookies:string[]=[]
+ async function call(i:number,path:string,body?:object,expected=200,origin?:string){
+  const r=await fetch(server.url+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:origin??server.url,'content-type':'application/json',cookie:cookies[i]||''},body:body?JSON.stringify({requestId:next(),...body}):undefined})
+  if(r.headers.get('set-cookie'))cookies[i]=r.headers.get('set-cookie')!.split(';')[0]
+  const obj=await r.json()
+  assert.equal(r.status,expected,JSON.stringify(obj).slice(0,180))
+  return obj as Room
+ }
+ await call(0,'rooms',{nick:'test',story:'train'},403,'https://wrong.invalid')
+ for(let i=0;i<5;i++)await call(i,'home')
+ const cmd={requestId:next(),story:'train',nick:'test'}
+ const first=await call(0,'rooms',cmd)
+ const {code}=first
+ assert.equal((await call(0,'rooms',cmd)).code,code)
+ await call(0,'rooms',{...cmd,nick:'x'},409)
+ const path='rooms/'+code, action=path+'/command'
+ await call(1,path,undefined,403)
+ for(let i=1;i<4;i++)await call(i,'join',{code,nick:'test'+i})
+ await call(4,'join',{code,nick:'other'},409)
+ const socket=io(server.url,{extraHeaders:{Origin:server.url,Cookie:cookies[0]},transports:['websocket']})
+ t.after(()=>{socket.close()})
+ await new Promise<void>((resolve,reject)=>socket.on('connect',resolve).on('connect_error',reject))
+ const event=new Promise<void>(resolve=>socket.once('changed',resolve))
+ const ready=first.seats.map(s=>({type:'ready',seat:s.id,card:s.card}))
+ await call(0,action,ready[0]);await event
+ await call(1,action,ready[0],409)
+ await Promise.all([1,2,3].map(i=>call(i,action,ready[i])))
+ await call(1,action,{type:'start'},400)
+ await call(0,action,{type:'start'})
+ const views=await Promise.all([0,1,2,3].map(i=>call(i,path)))
+ const sub=views.map(v=>({type:'submit',requestId:next(),round:v.round,choice:v.choices[0].id}))
+ await Promise.all([0,1,2,3,2].map(i=>call(i,action,sub[i])))
+ const after=await call(0,path)
+ assert.equal(after.round,2);assert.equal(after.left,after.total-1)
+ await call(3,action,{...sub[3],requestId:next()},409)
+ await call(0,action,{type:'chat',text:'悄悄话',to:views[1].me})
+ assert.ok(JSON.stringify(await call(1,path)).includes('悄悄话'))
+ assert.ok(!JSON.stringify(await call(3,path)).includes('悄悄话'))
+ socket.close()
+ await server.close()
+ server=await serve(0)
+ assert.deepEqual((await call(0,path)).feed,after.feed)
+})

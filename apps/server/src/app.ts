@@ -1,0 +1,90 @@
+import 'reflect-metadata'
+import { Body, Controller, Module, Get, Post, Req, Res, Param, HttpCode, Catch, type ExceptionFilter, type ArgumentsHost } from '@nestjs/common'
+import {NestFactory} from '@nestjs/core'
+import { Server } from 'socket.io'
+import type {Request,Response} from 'express'
+import {z} from 'zod'
+import {Store} from './store.js'
+import {identity} from './auth.js'
+import {ensure,GameError} from '../../../packages/game-core/src/error.js'
+const rid=z.string().regex(/^[\w-]{8,80}$/)
+const code=z.string().trim().toUpperCase().regex(/^[0-9A-Z]{6}$/)
+const nick=z.string().trim().min(1).max(12)
+const create=z.object({requestId:rid,story:z.enum(['train','tape']),nick})
+const join=z.object({requestId:rid,code,nick})
+const cmd=z.object({requestId:rid,type:z.enum(['ready','unready','start','chat','leave','submit','withdraw','share','vote']),
+ seat:z.string().max(1).optional(),card:z.unknown().optional(),to:z.string().max(15).optional(),clue:z.string().max(20).optional(),
+ round:z.number().int().optional(),text:z.string().trim().min(1).max(500).optional(),choice:z.string().max(60).optional(),confirmed:z.boolean().optional()
+}).refine(c=>c.type!=='submit'||!c.text||c.text.length<=200)
+@Catch()
+class Errors implements ExceptionFilter {
+ catch(err:unknown,host:ArgumentsHost){
+  const res=host.switchToHttp().getResponse<Response>()
+  if(err instanceof GameError)return res.status(err.status).json({message:err.message})
+  if(err instanceof z.ZodError)return res.status(400).json({message:'检查房间码、昵称或行动内容后重试'})
+  const n=Number((err as {status?:number})?.status)
+  if(n>=400&&n<500)return res.status(n).json({message:'请求格式或路径有误'})
+  console.error('处理请求失败',err instanceof Error?err.name:'unknown')
+  res.status(503).json({message:'服务暂时不可用，请稍后重试'})
+ }
+}
+export async function serve(port:number){
+ const db=new Store()
+ const origin=process.env.PUBLIC_ORIGIN
+ ensure(origin||process.env.NODE_ENV!=='production','请配置站点来源')
+ const same=(value?:string)=>!!value&&(origin?origin===value:/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(value))
+ const who=async(r:Request,res:Response)=>{
+  res.setHeader('Cache-Control','no-store')
+  if(r.method==='POST')ensure(same(r.headers.origin)&&r.is('application/json'),'请从本站提交',403)
+  return identity(r.headers.cookie||'',v=>res.setHeader('Set-Cookie',v))
+ }
+ @Controller('api')
+ class Rooms {
+  @Get('health')async health(){await db.pool.query('SELECT 1 FROM rooms LIMIT 1');return {ok:true}}
+  @Get('home')async home(@Req() r:Request,@Res({passthrough:true}) res:Response){
+   return db.home(await who(r,res))
+  }
+  @Get('rooms/:code')async read(@Req() r:Request,@Res({passthrough:true}) res:Response,@Param('code') id:string){
+   return db.read(code.parse(id),(await who(r,res)).uid)
+  }
+  @Post('rooms')@HttpCode(200)async create(@Req() r:Request,@Res({passthrough:true}) res:Response,@Body() body:unknown){
+   return db.execute((await who(r,res)).uid,{type:'create',...create.parse(body)})
+  }
+  @Post('join')@HttpCode(200)async join(@Req() r:Request,@Res({passthrough:true}) res:Response,@Body() body:unknown){
+   return db.execute((await who(r,res)).uid,{type:'join',...join.parse(body)})
+  }
+  @Post('rooms/:code/command')@HttpCode(200)async apply(@Req() r:Request,@Res({passthrough:true}) res:Response,@Param('code') id:string,@Body() body:unknown){
+   return db.execute((await who(r,res)).uid,{...cmd.parse(body),code:code.parse(id)})
+  }
+ }
+ @Module({controllers:[Rooms]})class App{}
+ const app=await NestFactory.create(App,{logger:['error']})
+ app.useGlobalFilters(new Errors())
+ const io=new Server(app.getHttpServer(),{serveClient:false,maxHttpBufferSize:16384,
+  allowRequest:(req,cb)=>cb(null,req.headers.origin?same(req.headers.origin):req.headers['sec-fetch-site']==='same-origin'||!origin)})
+ db.notify=uids=>{if(uids.length)io.to(uids).emit('changed')}
+ io.use(async(socket,next)=>{
+  try{socket.data.uid=(await identity(socket.request.headers.cookie||'')).uid;next()}
+  catch{next(new Error('请重新验证身份'))}
+ })
+ io.on('connection',socket=>{
+  const uid=socket.data.uid as string
+  socket.join(uid)
+  db.online.add(uid)
+  const update=()=>db.pool.query('SELECT roster FROM rooms WHERE roster @> ARRAY[$1]::text[] ORDER BY updated_at DESC LIMIT 12',[uid])
+   .then(x=>db.notify([...new Set<string>(x.rows.flatMap(r=>r.roster))])).catch(()=>{})
+  void update()
+  const verify=setInterval(async()=>{
+    const account=await identity(socket.request.headers.cookie||'').catch(()=>null)
+    if(account?.uid!==uid)socket.disconnect(true)
+  },30000)
+  socket.on('disconnect',()=>{
+   clearInterval(verify)
+   if(!io.sockets.adapter.rooms.get(uid)?.size)db.online.delete(uid)
+   void update()
+  })
+ })
+ await app.listen(port,'127.0.0.1')
+ const timer=setInterval(()=>void db.work(),750)
+ return {url:await app.getUrl(),async close(){clearInterval(timer);await io.close();await app.close();await db.close()}}
+}

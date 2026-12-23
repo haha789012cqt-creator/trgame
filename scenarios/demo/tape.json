@@ -1,0 +1,7 @@
+{
+ "title":"B 面还有三分钟 · 公开演练","story":"tape","scene":"录音修复室","total":1,
+ "opening":["这是公开演练版。你将一盘磁带放入机器。"],"truth":"聆听检定决定能否听清声音。",
+ "nodes":{"start":{"actors":"S","cost":1,"prompt":"你会怎么做？",
+  "options":[{"id":"ear","label":"戴耳机仔细听","terms":["听","耳机"]},{"id":"wait","label":"停在这里"}],
+  "steps":[{"when":"act:ear","check":{"seat":"S","skill":"聆听"}},{"when":"pass","say":"里头传来一串熟悉的节拍。","end":"听见了"},{"say":"录音停在这里。","end":"寂静"}]}}
+}
