@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eae9f3">
+  <meta name="description" content="Kotobit 语言学习与 TR Game 联机跑团，一个账号进入两个项目。">
+  <title>Kotobit 与 TR Game</title>
+  <script src="/portal/site.js"></script>
+  <link rel="stylesheet" href="/portal/site.css">
+</head>
+<body>
+  <header class="top">
+    <h1>今天翻开哪一本？</h1>
+    <section class="account" id="account" aria-label="账号" aria-live="polite" data-state="loading">
+      <p class="guest">访客可以先试玩。登录一次，两个项目通用。</p>
+      <a class="act guest" href="/kotobit/">去登录</a>
+      <p class="user"><span>你好，</span><b id="name"></b></p>
+      <button class="act user" id="logout" type="button">退出</button>
+      <p class="fail" id="fail" role="alert" hidden></p>
+    </section>
+  </header>
+
+  <main>
+    <a class="book koto" href="/kotobit/">
+      <span class="art">
+        <svg viewBox="0 0 640 480" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+          <defs>
+            <pattern id="k-dot" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><circle cx="4.500" cy="4.500" r="2.500" fill="#ff6a55"/></pattern>
+            <pattern id="k-ink" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(58)"><circle cx="4" cy="4" r="1.900" fill="#2b2175"/></pattern>
+            <filter id="k-grain" x="-240" y="-240" width="1120" height="730" filterUnits="userSpaceOnUse">
+              <feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="2" seed="7" result="n"/>
+              <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -13 9.900" result="m"/>
+              <feComposite in="SourceGraphic" in2="m" operator="in"/>
+            </filter>
+            <clipPath id="k-sun"><circle cx="320" cy="200" r="154"/></clipPath>
+          </defs>
+          <rect x="-240" y="-240" width="1120" height="730" fill="#f4f2ec"/>
+          <g class="spot"><g filter="url(#k-grain)">
+            <path d="M-240-240H880V10Q320 206-240 10z" fill="url(#k-dot)"/>
+            <circle cx="320" cy="200" r="154" fill="#ff6a55"/>
+            <path d="M-260 330q60-34 120 0t120 0 120 0 120 0 120 0 120 0 120 0 120 0 120 0 120 0v60H-260z" fill="url(#k-dot)"/>
+            <g fill="#ff6a55">
+              <path d="M50 74l92-20 20 92-92 20z"/>
+              <path d="M504 48l88 16-16 88-88-16z"/>
+              <path d="M26 224l60 9-9 60-60-9z"/>
+              <path d="M566 214l58-12 12 58-58 12z"/>
+            </g>
+          </g></g>
+          <g filter="url(#k-grain)">
+            <!-- 太阳的网点阴影 -->
+            <path d="M100 0h460v400H100zM280 6a162 162 0 1 0 0 324 162 162 0 1 0 0-324z" fill="url(#k-ink)" fill-rule="evenodd" clip-path="url(#k-sun)"/>
+            <!-- 海浪 -->
+            <path d="M-260 362q60-34 120 0t120 0 120 0 120 0 120 0 120 0 120 0 120 0 120 0 120 0v140H-260z" fill="#2b2175"/>
+            <g fill="none" stroke="#f4f2ec" stroke-width="3.500" stroke-linecap="round">
+              <path d="M-260 384q60-34 120 0t120 0 120 0 120 0M420 384q60-34 120 0t120 0 120 0 120 0"/>
+              <path d="M-290 408q60-34 120 0t120 0 120 0M570 408q60-34 120 0t120 0 120 0" opacity=".7"/>
+            </g>
+            <!-- 字块 -->
+            <g stroke="#2b2175" stroke-width="6" stroke-linejoin="miter" fill="#f4f2ec">
+              <path d="M42 64l92-20 20 92-92 20z"/>
+              <path d="M512 38l88 16-16 88-88-16z"/>
+              <path d="M34 216l60 9-9 60-60-9z"/>
+              <path d="M558 206l58-12 12 58-58 12z"/>
+            </g>
+            <g fill="none" stroke="#2b2175" stroke-width="12">
+              <path d="M-23-19h43v38h-46" transform="translate(98 100) rotate(-12)"/>
+              <path d="M-9-29v58M-9-7l26 15" transform="translate(549 91) rotate(10)"/>
+              <path d="M-15 17L0-18l15 35M-10 6h20" stroke-width="7" transform="translate(59 251) rotate(8)"/>
+              <path d="M-10-19v36M-10-2q22-6 22 9t-22 9" stroke-width="7" transform="translate(593 233) rotate(-12)"/>
+            </g>
+            <!-- 耳机 -->
+            <path d="M148 214v-14a172 172 0 0 1 344 0v14" fill="none" stroke="#2b2175" stroke-width="22"/>
+            <path d="M170 128a166 166 0 0 1 96-82" fill="none" stroke="#f4f2ec" stroke-width="4" stroke-linecap="round" transform="translate(-6 -7)"/>
+            <rect x="122" y="178" width="56" height="98" rx="25" fill="#2b2175"/>
+            <rect x="462" y="178" width="56" height="98" rx="25" fill="#2b2175"/>
+            <!-- 低头读书的脸 -->
+            <g fill="none" stroke="#2b2175" stroke-width="7" stroke-linecap="round">
+              <path d="M236 222q23 19 46 0M358 222q23 19 46 0"/>
+              <path d="M240 232l-7 9M259 237v11M278 232l7 9M362 232l-7 9M381 237v11M400 232l7 9" stroke-width="4.500"/>
+              <path d="M300 278q20 17 40 0"/>
+            </g>
+            <!-- 耳机线垂到书页 -->
+            <path d="M494 274c10 52-26 58-52 66s-34 24-22 44" fill="none" stroke="#f4f2ec" stroke-width="12"/>
+            <path d="M494 274c10 52-26 58-52 66s-34 24-22 44" fill="none" stroke="#2b2175" stroke-width="5.500"/>
+            <!-- 摊开的词典 -->
+            <path d="M320 392C262 350 168 346 88 366L58 470q0 12 14 10h496q14 2 14-10L552 366c-80-20-174-16-232 26z" fill="#17104f"/>
+            <path d="M320 384C266 344 176 338 98 356L74 458c88-18 188-14 246 20z" fill="#f4f2ec" stroke="#2b2175" stroke-width="5"/>
+            <path d="M320 384c54-40 144-46 222-28l24 102c-88-18-188-14-246 20z" fill="#f4f2ec" stroke="#2b2175" stroke-width="5"/>
+            <path d="M320 386c-20-15-42-24-66-29l-10 88c30 5 56 15 76 31z" fill="url(#k-ink)" opacity=".75"/>
+            <g fill="none" stroke="#2b2175" stroke-width="4.500">
+              <path d="M170 380q34-2 62 5M166 397q36-1 64 6M100 420q68-9 126 3M96 437q70-8 126 4"/>
+              <path d="M430 395q52-8 100 0M432 412q54-8 102 1M346 440q90-20 192-9" />
+            </g>
+            <path d="M108 402l17-32 13 31M114 392q10-2 21-1" fill="none" stroke="#2b2175" stroke-width="7"/>
+            <g fill="none" stroke="#2b2175" stroke-width="7"><path d="M340 398l28-10 7 27-30 9M394 377l7 41M397 393l16 5"/></g>
+          </g>
+          <g class="spot fine"><g filter="url(#k-grain)" fill="#ff6a55">
+            <rect x="136" y="198" width="26" height="58" rx="13"/><rect x="478" y="198" width="26" height="58" rx="13"/>
+            <path d="M286 361l22 11v66l-12-10-13 1z"/>
+          </g></g>
+        </svg>
+      </span>
+      <span class="cap">
+        <span class="name"><b>Kotobit</b><i>语言学习</i></span>
+        <span class="desc">英日词库、复习与听读</span>
+        <svg class="go" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M6 24h34M26 9l15 15-15 15"/></svg>
+      </span>
+    </a>
+
+    <a class="book game" href="/trgame/">
+      <span class="art">
+        <svg viewBox="0 0 640 480" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+          <defs>
+            <pattern id="g-dot" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><circle cx="4.500" cy="4.500" r="2.600" fill="#f2c230"/></pattern>
+            <pattern id="g-ink" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(58)"><circle cx="4" cy="4" r="1.900" fill="#2b2175"/></pattern>
+            <pattern id="g-line" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)"><path d="M0 2h9" stroke="#2b2175" stroke-width="3.600"/></pattern>
+            <filter id="g-grain" x="-240" y="-240" width="1120" height="730" filterUnits="userSpaceOnUse">
+              <feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="2" seed="19" result="n"/>
+              <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -13 9.900" result="m"/>
+              <feComposite in="SourceGraphic" in2="m" operator="in"/>
+            </filter>
+          </defs>
+          <rect x="-240" y="-240" width="1120" height="730" fill="#f4f2ec"/>
+          <g class="spot"><circle cx="320" cy="330" r="286" fill="#f2c230" filter="url(#g-grain)"/></g>
+          <g filter="url(#g-grain)">
+            <!-- 夜空，中间留出月亮 -->
+            <path d="M-240-240H880V490H-240zM320 46a284 284 0 1 0 0 568 284 284 0 1 0 0-568z" fill="#2b2175" fill-rule="evenodd"/>
+            <path d="M320 46a284 284 0 0 1 284 284q0 80-30 130H500q50-60 50-140A232 232 0 0 0 320 46z" fill="url(#g-ink)"/>
+            <g fill="#f4f2ec">
+              <path d="M66 62l5 17 17 5-17 5-5 17-5-17-17-5 17-5zM566 92l4 13 13 4-13 4-4 13-4-13-13-4 13-4z"/>
+              <circle cx="150" cy="44" r="4"/><circle cx="38" cy="168" r="3.500"/><circle cx="118" cy="112" r="3"/><circle cx="500" cy="38" r="4"/><circle cx="608" cy="186" r="3.500"/><circle cx="602" cy="34" r="3"/><circle cx="212" cy="26" r="3"/><circle cx="452" cy="72" r="2.500"/><circle cx="84" cy="-34" r="3"/><circle cx="262" cy="-52" r="4"/><circle cx="398" cy="-22" r="3"/><circle cx="548" cy="-60" r="3.500"/><circle cx="-34" cy="96" r="4"/><circle cx="-78" cy="230" r="3"/><circle cx="676" cy="118" r="4"/><circle cx="716" cy="252" r="3"/><circle cx="320" cy="-112" r="3"/><circle cx="150" cy="-118" r="3.500"/><circle cx="486" cy="-124" r="3"/>
+            </g>
+            <!-- 骰子落下的轨迹 -->
+            <g fill="none" stroke="#2b2175" stroke-width="6" stroke-linecap="round">
+              <path d="M196 246q-36-34-38-84M172 262q-20-14-34-36M446 254q38-36 42-90M472 268q18-14 30-34"/>
+            </g>
+            <!-- 十面骰 -->
+            <g transform="translate(320 168) rotate(-11) scale(.8) translate(-320 -194)" stroke="#2b2175" stroke-width="8" stroke-linejoin="round">
+              <path d="M320 30L190 166l-16 62 146 128 146-128-16-62z" fill="#f4f2ec"/>
+              <path d="M320 30L190 166l-16 62 66-32z" fill="url(#g-ink)"/>
+              <path d="M320 30l130 136 16 62-66-32z" fill="url(#g-line)"/>
+              <path d="M174 228l66-32 80 52v108z" fill="#2b2175"/>
+              <path d="M466 228l-66-32-80 52v108z" fill="#2b2175"/>
+              <path d="M320 30l-80 166 80 52 80-52z" fill="#f4f2ec"/>
+              <path d="M180 229l60-30 80 51v96M460 229l-60-30-80 51" fill="none" stroke="#f4f2ec" stroke-width="4"/>
+              <path d="M291 140h56l-32 70" fill="none" stroke-width="15" stroke-linejoin="miter"/>
+            </g>
+            <!-- 四位玩家 -->
+            <g>
+              <g transform="translate(46 312) scale(1.420)">
+                <path d="M9 90q0-29 23-31h20q23 2 23 31z" fill="#2b2175"/><path d="M34 58h16l-8 13z" fill="#f4f2ec"/><path d="M35 50h14v14H35z" fill="#f4f2ec"/>
+                <ellipse cx="42" cy="44" rx="16" ry="18.500" fill="#f4f2ec" stroke="#2b2175" stroke-width="2.500"/>
+                <path d="M22 37q20-24 40 0l3 5H19z" fill="#2b2175"/><circle cx="42" cy="32" r="3" fill="#f4f2ec"/>
+                <circle cx="39" cy="48" r="1.700" fill="#2b2175"/><circle cx="51" cy="48" r="1.700" fill="#2b2175"/><path d="M41 55q5 3 9 0" fill="none" stroke="#2b2175" stroke-width="2"/>
+              </g>
+              <g transform="translate(180 296) scale(1.420)">
+                <path d="M9 90q0-29 23-31h20q23 2 23 31z" fill="#2b2175"/><path d="M34 58h16l-8 13z" fill="#f4f2ec"/><path d="M35 50h14v14H35z" fill="#f4f2ec"/>
+                <ellipse cx="42" cy="44" rx="16" ry="18.500" fill="#f4f2ec" stroke="#2b2175" stroke-width="2.500"/>
+                <path d="M22 50q-5-31 20-31t20 31q-3-15-15-17-12 8-25 17z" fill="#2b2175"/><circle cx="42" cy="15" r="8" fill="#2b2175"/>
+                <circle cx="38" cy="45" r="1.700" fill="#2b2175"/><circle cx="49" cy="45" r="1.700" fill="#2b2175"/><path d="M39 52q5 5 9 0z" fill="#2b2175"/>
+              </g>
+              <g transform="translate(342 296) scale(1.420)">
+                <path d="M9 90q0-29 23-31h20q23 2 23 31z" fill="#2b2175"/><path d="M34 58h16l-8 13z" fill="#f4f2ec"/><path d="M35 50h14v14H35z" fill="#f4f2ec"/>
+                <ellipse cx="42" cy="44" rx="16" ry="18.500" fill="#f4f2ec" stroke="#2b2175" stroke-width="2.500"/>
+                <path d="M22 42q0-24 20-24t20 24q-6-11-20-11t-20 11z" fill="#2b2175"/><circle cx="33" cy="41" r="7.500" fill="#f4f2ec" stroke="#2b2175" stroke-width="3"/><circle cx="51" cy="41" r="7.500" fill="#f4f2ec" stroke="#2b2175" stroke-width="3"/>
+                <path d="M36 54q6 3 11 0" fill="none" stroke="#2b2175" stroke-width="2"/>
+              </g>
+              <g transform="translate(476 312) scale(1.420)">
+                <path d="M9 90q0-29 23-31h20q23 2 23 31z" fill="#2b2175"/><path d="M34 58h16l-8 13z" fill="#f4f2ec"/><path d="M35 50h14v14H35z" fill="#f4f2ec"/>
+                <ellipse cx="42" cy="44" rx="16" ry="18.500" fill="#f4f2ec" stroke="#2b2175" stroke-width="2.500"/>
+                <path d="M23 44q-1-26 19-26t19 26q-8-12-22-11-10 1-16 11z" fill="#2b2175"/><path d="M21 44q-1-29 21-29t21 29" fill="none" stroke="#2b2175" stroke-width="8.500"/><rect x="14.500" y="41" width="12" height="17" rx="4" fill="#2b2175"/>
+                <circle cx="35" cy="46" r="1.700" fill="#2b2175"/><circle cx="46" cy="46" r="1.700" fill="#2b2175"/><path d="M36 54q5 2 9-1" fill="none" stroke="#2b2175" stroke-width="2"/>
+              </g>
+            </g>
+            <!-- 桌面、地图和散落的小物 -->
+            <ellipse cx="320" cy="494" rx="372" ry="92" fill="#f4f2ec" stroke="#2b2175" stroke-width="7"/>
+            <path d="M-60 494a380 92 0 0 0 760 0v40H-60z" fill="#2b2175"/>
+            <path d="M206 432l196-10 40 66H172z" fill="#f4f2ec" stroke="#2b2175" stroke-width="4.500" stroke-linejoin="round"/>
+            <path d="M272 429l-14 58M338 426l8 62" stroke="#2b2175" stroke-width="2.500"/>
+            <path d="M214 470q26-32 56-14t52-6 46 12" fill="none" stroke="#2b2175" stroke-width="4.500" stroke-dasharray="9 8"/>
+            <path d="M376 446l18 18m0-18l-18 18" stroke="#2b2175" stroke-width="6"/>
+            <path d="M66 440h48v24q0 12-24 12t-24-12z" fill="#2b2175"/><ellipse cx="90" cy="440" rx="24" ry="8" fill="#f4f2ec" stroke="#2b2175" stroke-width="4.500"/><path d="M114 446q18 0 14 12t-18 8" fill="none" stroke="#2b2175" stroke-width="5"/>
+            <path d="M524 438l26-10 24 13-3 20-25 11-23-14z" fill="#2b2175"/><path d="M524 438l24 12 26-9M548 450l-2 22" fill="none" stroke="#f4f2ec" stroke-width="2.500"/>
+          </g>
+          <g class="spot fine"><g filter="url(#g-grain)">
+            <path d="M18 41h48v6q-24-6-48 0z" fill="#f2c230" transform="translate(46 312) scale(1.420)"/>
+            <g fill="#f2c230" transform="translate(342 296) scale(1.420)"><circle cx="33" cy="41" r="6"/><circle cx="51" cy="41" r="6"/></g>
+            <g transform="translate(476 312) scale(1.420)"><path d="M21 44q-1-29 21-29t21 29" fill="none" stroke="#f2c230" stroke-width="4"/><rect x="17.500" y="44" width="6" height="11" rx="2" fill="#f2c230"/></g>
+            <path d="M174 228l66-32 80 52v108z" fill="url(#g-dot)" transform="translate(320 168) rotate(-11) scale(.8) translate(-320 -194)"/>
+            <path d="M260 430l78-4 8 61h-101z" fill="url(#g-dot)"/>
+          </g></g>
+        </svg>
+      </span>
+      <span class="cap">
+        <span class="name"><b>TR Game</b><i>联机跑团</i></span>
+        <span class="desc">和朋友围一张桌，选角色、掷骰子</span>
+        <svg class="go" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M6 24h34M26 9l15 15-15 15"/></svg>
+      </span>
+    </a>
+  </main>
+</body>
+</html>
