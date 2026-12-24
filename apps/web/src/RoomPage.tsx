@@ -1,6 +1,7 @@
+import { resolveHero } from './fate';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Room } from './contract';
-import { DiceTable } from './dice';
+import { MyDice } from './damage';
 import { JourneyLobby } from './JourneyLobby';
 import { defaultNick, NICK_MAX } from './Library';
 import { Lobby, WaitingRoom } from './Lobby';
@@ -45,12 +46,12 @@ function JoinDialog({ code, homeName, busy, serverError, onJoin }: { code: strin
 export function RoomPage({ code, account, homeName, setWhere, onError }: { code: string; account: string; homeName: string; setWhere: (w: Where) => void; onError: (m: string) => void }) {
   const [joinError, setJoinError] = useState('');
   // 连续剧本里行动或插话被拒，原因留在输入框旁边，不用一闪而过的提示
-  const inline = useRef(false);
+  const inline = useRef<string[]>([]);
   const { room, status, quiet, message, offline, busy, refusal, forgive, command, join, refresh } = useRoom(code, (m, kind) => {
-    if (kind === 'join') setJoinError(m); else if (!inline.current || (kind !== 'submit' && kind !== 'intervene')) onError(m);
+    if (kind === 'join') setJoinError(m); else if (!inline.current.includes(kind)) onError(m);
   });
-  const flowing = !!room?.flow && room.phase === 'play' && !room.spectator;
-  useEffect(() => { inline.current = flowing; }, [flowing]);
+  const flowing = !!room?.flow && room.phase === 'play' && !room.spectator, casting = !!room?.journey && room.phase === 'lobby';
+  useEffect(() => { inline.current = flowing ? ['submit', 'intervene'] : casting ? ['ready'] : []; }, [flowing, casting]);
   const [fast, saveFast] = useState(() => readPref('dice') === 'fast');
   const setFast = (on: boolean) => { saveFast(on); writePref('dice', on ? 'fast' : 'full'); };
   const watching = !!room?.spectator;
@@ -60,6 +61,15 @@ export function RoomPage({ code, account, homeName, setWhere, onError }: { code:
   // 进来时已经结束就直接看复盘；在桌边等到结局的，自己点过去
   const [recap, setRecap] = useState<boolean | null>(null);
   const phase = room?.phase;
+  const heroId = room?.journey?.heroId;
+  const previousPhase = useRef(phase);
+  useEffect(() => {
+    // Trigger only for the logged-in participant whose own table just finished.
+    if (previousPhase.current === 'play' && phase === 'end' && heroId && !watching) {
+      void resolveHero(heroId).then(() => refresh(), () => undefined);
+    }
+    previousPhase.current = phase;
+  }, [phase, heroId, watching, refresh]);
   if (phase && recap === null) setRecap(phase === 'end');
 
   const story = room?.story;
@@ -88,8 +98,8 @@ export function RoomPage({ code, account, homeName, setWhere, onError }: { code:
     <>
       {offline && <p className="offline" role="status">连接断开，正在重新连接</p>}
       {watching && <p className="watching" role="note"><b>观战</b>只能看公开的剧情和检定</p>}
-      {page === 'room' ? (watching ? <WaitingRoom room={room} /> : room.journey ? <JourneyLobby {...props} account={account} /> : <Lobby {...props} />) : page === 'recap' ? <Recap {...props} onBack={() => setRecap(false)} /> : <Table {...props} reveal={reveal} fast={fast} setFast={setFast} onRecap={() => setRecap(true)} refusal={refusal} forgive={forgive} />}
-      {page === 'table' && reveal.myRoll?.roll && <DiceTable key={reveal.currentKey} roll={reveal.myRoll.roll} who={me?.name || me?.nick || '你'} onDone={reveal.next} onFast={() => setFast(true)} />}
+      {page === 'room' ? (watching ? <WaitingRoom room={room} /> : room.journey ? <JourneyLobby {...props} account={account} refusal={refusal} forgive={forgive} /> : <Lobby {...props} />) : page === 'recap' ? <Recap {...props} refresh={() => void refresh()} onBack={() => setRecap(false)} /> : <Table {...props} reveal={reveal} fast={fast} setFast={setFast} onRecap={() => setRecap(true)} refusal={refusal} forgive={forgive} />}
+      {page === 'table' && reveal.myRoll && <MyDice key={reveal.currentKey} line={reveal.myRoll} who={me?.name || me?.nick || '你'} onDone={reveal.next} onFast={() => setFast(true)} />}
     </>
   );
 }

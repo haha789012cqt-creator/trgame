@@ -1,12 +1,37 @@
+import { useCallback } from 'react';
 import { Cover } from './art';
+import type { Hero, Journey } from './contract';
 import { Feed } from './Feed';
+import { lastLife } from './fate';
+import { FateTag, Resolve } from './Life';
 import { goArchive, goHeroes, goLibrary } from './nav';
 import type { RoomProps } from './RoomPage';
 import { isFlow } from './stories';
+import { useRoster } from './useHeroes';
 
-export function Recap({ room, busy, command, onBack }: RoomProps & { onBack: () => void }) {
+/** 自己这位侠客的结局。去向还没写定时，打开复盘会自动请主持裁定一次 */
+function Destiny({ journey, code, name, refresh }: { journey: Journey; code: string; name: string; refresh: () => void }) {
+  const { roster, patch } = useRoster(`end:${code}`);
+  const hero = roster?.heroes.find(h => h.id === journey.heroId), entry = hero && lastLife(hero, code);
+  const waiting = entry ? entry.pending : journey.fate === 'pending', fate = entry?.fate ?? journey.fate;
+  const gains = Object.entries(journey.gains ?? {}).filter(([, n]) => n), outcome = entry && !entry.pending ? entry.reason : journey.outcome || entry?.reason;
+  const done = useCallback((h: Hero) => { patch(h); refresh(); }, [patch, refresh]);
+  if (!fate && !outcome && !gains.length) return null;
+  return (
+    <section className={`fate ${fate ? `f-${fate}` : ''}`}>
+      <h2>{name || '这位侠客'}的去向{fate && <FateTag fate={fate} />}</h2>
+      {fate === 'dead' && <p className="life-end">{name || '这位侠客'}死在了这一局里。</p>}
+      {outcome && <p>{outcome}</p>}
+      {entry?.text && !entry.pending && <p className="life-text">{entry.text}</p>}
+      {waiting && journey.heroId && <Resolve heroId={journey.heroId} auto={`${code}:${journey.heroId}`} onDone={done} />}
+      {gains.length > 0 && <dl className="grown">{gains.map(([k, n]) => <div key={k}><dt>{k}</dt><dd>{n > 0 ? `+${n}` : n}</dd></div>)}</dl>}
+    </section>
+  );
+}
+
+export function Recap({ room, busy, command, onBack, refresh }: RoomProps & { onBack: () => void; refresh: () => void }) {
   const votes = room.votes ?? 0, all = room.members.length, watching = !!room.spectator;
-  const journey = watching ? undefined : room.journey, gains = Object.entries(journey?.gains ?? {}).filter(([, n]) => n);
+  const journey = watching ? undefined : room.journey;
   const feed = watching ? room.feed.filter(l => !l.private) : room.feed;
   const nums: [number, string][] = [[feed.filter(l => l.roll).length, watching ? '公开检定' : '你看到的检定']];
   if (room.total > 0 && !isFlow(room.story)) nums.unshift([Math.max(0, room.total - room.left), '用掉的时段']);
@@ -16,15 +41,9 @@ export function Recap({ room, busy, command, onBack }: RoomProps & { onBack: () 
       <section className="rs">
         <div className="ec"><Cover story={room.story} /><h1>{room.ending || '这一局结束了'}</h1></div>
         {room.summary && <p className="lead">{room.summary}</p>}
-        {journey && (journey.outcome || gains.length > 0) && (
-          <section className="fate">
-            <h2>{room.card?.name || '这位侠客'}的去向</h2>
-            {journey.outcome && <p>{journey.outcome}</p>}
-            {gains.length > 0 && <dl className="grown">{gains.map(([k, n]) => <div key={k}><dt>{k}</dt><dd>{n > 0 ? `+${n}` : n}</dd></div>)}</dl>}
-          </section>
-        )}
+        {journey && <Destiny journey={journey} code={room.code} name={room.card?.name ?? ''} refresh={refresh} />}
         <dl className="nums">{nums.map(([n, t]) => <div key={t}><dd>{n}</dd><dt>{t}</dt></div>)}</dl>
-        {journey && <p className="sub">成长和经历已经记进名册。</p>}
+        {journey && journey.fate !== 'pending' && <p className="sub">成长和经历已经记进名册。</p>}
         <div className="row">{journey && <button type="button" className="btn" onClick={goHeroes}>看我的侠客</button>}<button type="button" className={`btn ${journey ? 'alt' : ''}`} onClick={goLibrary}>返回书架</button><button type="button" className="btn alt" onClick={onBack}>回到桌边</button>{!watching && <button type="button" className="link" onClick={goArchive}>去档案里导出</button>}</div>
         {!watching && <div className="secret">
           <h2>想知道全部真相吗？</h2>

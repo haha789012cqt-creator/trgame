@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { messageOf, post } from './api';
 import type { Room } from './contract';
-import { Seal } from './HeroCards';
-import { titleOf } from './heroRules';
-import { HpBar, Party } from './party';
+import { OwnList, Seal } from './HeroCards';
+import { customOf, titleOf } from './heroRules';
+import { HpBar, hpText, Party } from './party';
 import type { DicePref } from './RoomPage';
 import { vars } from './ui';
 import { useHeroRules } from './useHeroes';
@@ -20,12 +20,15 @@ export function JourneyCard({ room, fast, setFast }: { room: Room } & DicePref) 
     <div className="cs jc">
       <div className="jc-top"><Seal name={card.name} /><div><b>{card.name}</b><span>{titleOf(card)}</span></div></div>
       <dl className="jc-bars">
-        {room.hp !== undefined && <div><dt>生命</dt><dd>{Math.max(0, room.hp)}{room.maxHp ? `/${room.maxHp}` : ''}</dd><HpBar hp={room.hp} max={room.maxHp} label="生命" /></div>}
+        {room.hp !== undefined && <div><dt>生命</dt><dd>{hpText(room.hp, room.maxHp, room)}</dd><HpBar hp={room.hp} max={room.maxHp} label="生命" /></div>}
         {journey.qi !== undefined && <div className="qi"><dt>真气</dt><dd>{Math.max(0, journey.qi)}{journey.maxQi ? `/${journey.maxQi}` : ''}</dd><HpBar hp={journey.qi} max={journey.maxQi} label="真气" /></div>}
       </dl>
       {journey.goal && <div className="jc-goal on-phone"><b>{journey.chapter || '眼下的目标'}</b><p>{journey.goal}</p></div>}
+      {journey.boost && <p className="gm-says">占得先机 · 下次检定有奖励骰</p>}
       <h3>招式</h3>
       {journey.moves.length ? <ul className="jc-moves">{journey.moves.map((m, i) => <li key={`${i}:${m}`}>{m}</li>)}</ul> : <p className="sub">没有学过招式。</p>}
+      {customOf(card).length > 0 && <><h3>自创</h3><OwnList list={customOf(card)} growth={room.growth} /></>}
+      {journey.admission && <details><summary>主持的入场意见</summary><p className="gm-says">{journey.admission}</p></details>}
       <h3>行囊</h3>
       {room.inventory?.length ? <ul className="bag">{room.inventory.map((x, i) => <li key={`${i}:${x}`}>{x}</li>)}</ul> : <p className="sub">空着。</p>}
       {journey.memories.length > 0 && <><h3>见闻与交情</h3><ul className="jc-mem">{journey.memories.map((m, i) => <li key={`${i}:${m}`}>{m}</li>)}</ul></>}
@@ -45,6 +48,10 @@ export function JourneyCard({ room, fast, setFast }: { room: Room } & DicePref) 
 
 /* ---------- 问主持 ---------- */
 const ASK_MAX = 300;
+/** 追问时带上最近三次问答，主持才知道「这个」指什么 */
+const RECENT = 3, Q_MAX = 300, A_MAX = 1000;
+const cut = (s: string, n: number) => Array.from(s).slice(0, n).join('');
+const MORE = ['为什么用这个技能？', '还有别的办法吗？'];
 const SAMPLES = ['我现在是什么处境？', '我有哪些招式能用？', '检定是怎么算的？'];
 
 /** 问答只在自己这里，不进正文，也不占行动。放在游戏桌上保存，切页签不会丢 */
@@ -53,14 +60,15 @@ export function useAsk(code: string) {
   const [log, setLog] = useState<{ q: string; a: string }[]>([]);
   const [asking, setAsking] = useState('');
   const [error, setError] = useState('');
-  const lock = useRef(false), alive = useRef(true);
+  const lock = useRef(false), alive = useRef(true), past = useRef(log);
+  useEffect(() => { past.current = log; });
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const ask = useCallback(async (raw: string) => {
     const q = raw.trim();
     if (!q || lock.current) return;
     lock.current = true; setAsking(q); setError('');
     try {
-      const { answer } = await post<{ answer: string }>(`/rooms/${code}/ask`, { text: q });
+      const { answer } = await post<{ answer: string }>(`/rooms/${code}/ask`, { text: q, history: past.current.slice(-RECENT).map(x => ({ q: cut(x.q, Q_MAX), a: cut(x.a, A_MAX) })) });
       if (alive.current) { setLog(l => [...l, { q, a: answer }]); setText(t => (t.trim() === q ? '' : t)); }
     } catch (e) { if (alive.current) setError(messageOf(e)); }
     lock.current = false;
@@ -84,10 +92,11 @@ export function AskTab({ desk }: { desk: Ask }) {
         )}
         {log.map((x, i) => <div className="qa" key={i}><p className="q">{x.q}</p><p>{x.a}</p></div>)}
         {asking && <div className="qa"><p className="q">{asking}</p><div className="busy"><i /><p>主持在想</p></div></div>}
+        {log.length > 0 && !asking && <div className="row ask-more">{MORE.map(s => <button type="button" className="chip" key={s} onClick={() => void ask(s)}>{s}</button>)}</div>}
       </div>
       {error && <p className="err" role="alert">{error}</p>}
       <form className="inl ask-form" onSubmit={send}>
-        <input value={text} maxLength={ASK_MAX} aria-label="问主持" placeholder="问一句" autoComplete="off" onChange={e => setText(e.target.value)} />
+        <input value={text} maxLength={ASK_MAX} aria-label="问主持" placeholder={log.length ? '接着问' : '问一句'} autoComplete="off" onChange={e => setText(e.target.value)} />
         <button className="btn sm" disabled={!!asking || !text.trim()}>问</button>
       </form>
     </>

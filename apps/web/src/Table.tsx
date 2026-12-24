@@ -1,12 +1,13 @@
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ActionForm, BLANK, Busy, type Draft } from './Action';
+import { ActionForm, aimOf, BLANK, Busy, stanceOf, type Draft } from './Action';
 import { Badge } from './art';
 import type { Member, Room } from './contract';
 import { Feed } from './Feed';
 import { canReply, FlowDock } from './Flow';
 import { AskTab, JourneyCard, useAsk } from './Journey';
 import { goLibrary } from './nav';
-import { BattleBar, HpBar, nameOf as label, Party } from './party';
+import { MapTab, PeopleTab, unveil, useHidden, type Locate } from './Notes';
+import { BattleBar, HpBar, hpText, nameOf as label, Party } from './party';
 import type { DicePref, RoomProps } from './RoomPage';
 import { ATTRS } from './rules';
 import { Snd } from './sound';
@@ -15,7 +16,7 @@ import { reducedMotion, useWide, vars } from './ui';
 import type { Reveal } from './useReveal';
 import type { Refusal } from './useRoom';
 
-type Tab = 'card' | 'clue' | 'chat' | 'ask';
+type Tab = 'card' | 'clue' | 'map' | 'people' | 'chat' | 'ask';
 
 /* ---------- 左栏：场景、公共时钟、成员 ---------- */
 function LeftPane({ room }: { room: Room }) {
@@ -43,7 +44,7 @@ function LeftPane({ room }: { room: Room }) {
           return (
             <li key={m.id} data-m={m.id} className={`${st === '已交' || st === '举手' ? 'ok' : ''} ${m.online ? '' : 'off'} ${m.id === room.me ? 'me' : ''}`} title={label(m)}>
               {m.seat ? <Badge seat={m.seat} spot={s.spot} /> : <i className="nobody" />}
-              <div><b>{label(m)}</b><span>{[m.id === room.me ? '你' : m.nick, job].filter(Boolean).join('，')}</span>{m.hp !== undefined && <span className="hpn">生命 {Math.max(0, m.hp)}{m.maxHp ? `/${m.maxHp}` : ''}</span>}</div>
+              <div><b>{label(m)}</b><span>{[m.id === room.me ? '你' : m.nick, job].filter(Boolean).join('，')}</span>{m.hp !== undefined && <span className="hpn">生命 {hpText(m.hp, m.maxHp, room)}</span>}</div>
               {st && <em>{st}</em>}
               <HpBar hp={m.hp} max={m.maxHp} label={`${label(m)}生命`} />
             </li>
@@ -162,7 +163,7 @@ function Dock({ room, busy, command, telling, reveal, onRecap, draft, setDraft, 
   const line = (text: string) => <div id="dock" className="slim"><Busy>{text}</Busy></div>;
 
   if (telling) {
-    return <div id="dock" className={slim ? 'slim' : ''}><div className="busy"><i /><p>{reveal.current?.roll ? '骰子还没停' : '主持正在讲述'}</p><div className="grow" /><button type="button" className="link" onClick={reveal.skipAll}>直接看完</button></div></div>;
+    return <div id="dock" className={slim ? 'slim' : ''}><div className="busy"><i /><p>{reveal.current?.roll || reveal.current?.damage ? '骰子还没停' : '主持正在讲述'}</p><div className="grow" /><button type="button" className="link" onClick={reveal.skipAll}>直接看完</button></div></div>;
   }
 
   /* 收起时表单仍然挂着，只是藏起来 */
@@ -193,7 +194,7 @@ function Dock({ room, busy, command, telling, reveal, onRecap, draft, setDraft, 
     const pending = room.pending;
     const takeBack = () => {
       const label = pending.trim();
-      setDraft({ picked: room.choices.find(c => c.label.trim() === label)?.id ?? null, text: pending });
+      setDraft({ picked: room.choices.find(c => c.label.trim() === label)?.id ?? null, text: pending, ...stanceOf(room) });
       void command('withdraw', { round: room.round }).then(ok => { if (ok) setOpen(true); });
     };
     return shell('行动已交，查看', (
@@ -265,8 +266,12 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
   const reply = useMemo(() => {
     if (!lines.length) return undefined;
     const ids = new Set(lines.map(l => l.id));
-    return { ids, on: raised ? bound : aimed || bound, pick: (id: string) => { if (!raised) setTarget(t => (t === id ? '' : id)); } };
-  }, [lines, bound, aimed, raised]);
+    return { ids, on: raised ? bound : aimed || bound, pick: (id: string) => {
+      if (raised || busy.has('raiseHand')) return;
+      setTarget(t => t === id ? '' : id);
+      if (flow?.canRaise && room.journey) void command('raiseHand', {sceneRevision: flow.revision, anchorEventId: id});
+    } };
+  }, [lines, bound, aimed, raised, busy, command, flow, room.journey]);
 
   /* 聊天红点 */
   const lastChat = room.chat[room.chat.length - 1]?.id ?? '';
@@ -347,21 +352,45 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
   /* 自己的话说出去了，回到最新的地方听回应 */
   const said = () => { setTarget(''); pinned.current = true; anchor.current = null; follow(false); };
 
+  /* 从地图和记事本跳回正文：切到剧情，滚到那一行，标亮一会儿 */
+  const [found, setFound] = useState<{ id: string } | null>(null);
+  const locate: Locate = {
+    has: id => reveal.visible.some(l => l.id === id),
+    goTo: id => { pinned.current = false; markScroll(); setPane('feed'); setFound({ id }); },
+  };
+  useLayoutEffect(() => {
+    const s = scroller.current, i = found ? reveal.visible.findIndex(l => l.id === found.id) : -1, el = content.current?.children[i];
+    if (!found || !s || !(el instanceof HTMLElement)) return;
+    pinned.current = false;
+    s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - Math.min(72, s.clientHeight / 5);
+    if (s.scrollHeight - s.clientHeight - s.scrollTop >= NEAR) setBehind(true);
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    const t = window.setTimeout(() => setFound(f => (f === found ? null : f)), 3200);
+    return () => window.clearTimeout(t);
+    // 只在点了定位时滚一次，之后来新剧情不再拉回去
+  }, [found]);
+
+  /* 地图和记事本只有入座的本人才有，正文没放到的内容先不出现 */
+  const hidden = useHidden(latest.feed, reveal.visible);
+  const notes = useMemo(() => (room.journey && !watching ? unveil(room.journey, hidden) : { atlas: [], people: [] }), [room.journey, watching, hidden]);
   const tabs: [Tab, string][] = [['card', '角色'], ['clue', `线索 ${room.clues.length}`]];
+  if (notes.atlas.length) tabs.push(['map', '地图']);
+  if (notes.people.length) tabs.push(['people', '记事本']);
   if (!solo) tabs.push(['chat', '聊天']);
   /* 问主持只给入座的人，开局后随时能用，不碰行动区 */
   const canAsk = !!latest.journey && !watching && latest.phase === 'play';
   if (canAsk) tabs.push(['ask', '问主持']);
-  if (tab === 'ask' && !canAsk) setTab('card');
+  if (!tabs.some(([k]) => k === tab)) setTab('card');
   const openAsk = (text: string) => { if (text) asks.setText(text); setTab('ask'); setPane('info'); };
   return (
     <div className={`tb ${watching ? 'watch' : ''}`} data-pane={pane}>
       <LeftPane room={room} />
       <section className="tc" ref={column}>
-        {room.battle && <BattleBar battle={room.battle} />}
+        {room.battle && <BattleBar battle={room.battle} aim={room.canAct && !watching ? aimOf(room, draft) : undefined} />}
         <div id="scroll" ref={scroller} onScroll={onScroll} onWheel={markScroll} onTouchMove={markScroll} onKeyDown={markScroll} onPointerDown={markScroll} tabIndex={0} aria-label="剧情">
           <div id="feed" ref={content} aria-live="polite" aria-relevant="additions">
-            <Feed lines={reveal.visible} members={room.members} liveKey={reveal.currentKey} onRolled={reveal.next} reply={reply} />
+            <Feed lines={reveal.visible} members={room.members} liveKey={reveal.currentKey} onRolled={reveal.next} reply={reply} found={found?.id} />
           </div>
         </div>
         {behind && <button type="button" className="fresh" onClick={readOn}>下面还有，接着读</button>}
@@ -385,9 +414,11 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
       <aside className="tr">
         {watching ? <><h2>角色</h2><Party room={room} /></> : (
           <>
-            <div className={`tabs ${tabs.length > 3 ? 'many' : ''}`} role="tablist">{tabs.map(([k, t]) => <button type="button" role="tab" key={k} aria-selected={tab === k} className={k === 'chat' && unread ? 'new' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
+            <div className={`tabs ${tabs.length > 4 ? 'lots' : tabs.length > 3 ? 'many' : ''}`} role="tablist">{tabs.map(([k, t]) => <button type="button" role="tab" key={k} aria-selected={tab === k} className={k === 'chat' && unread ? 'new' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
             {tab === 'card' && (room.journey ? <JourneyCard room={room} fast={fast} setFast={setFast} /> : <CardTab room={room} fast={fast} setFast={setFast} />)}
             {tab === 'clue' && <ClueTab {...props} />}
+            {tab === 'map' && <MapTab places={notes.atlas} locate={locate} />}
+            {tab === 'people' && <PeopleTab people={notes.people} locate={locate} />}
             {tab === 'ask' && canAsk && <AskTab desk={asks} />}
             {tab === 'chat' && <ChatTab {...props} draft={chatDraft} setDraft={setChatDraft} />}
           </>

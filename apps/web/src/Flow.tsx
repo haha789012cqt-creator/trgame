@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ActionForm, type Draft } from './Action';
+import { ActionForm, stanceOf, type Draft } from './Action';
 import type { FlowView, Member, RecordLine } from './contract';
 import { nameOf } from './party';
 import type { RoomProps } from './RoomPage';
@@ -133,7 +133,7 @@ export function FlowDock({ room, flow, busy, command, telling, turn, draft, setD
       const pending = room.pending;
       const takeBack = () => {
         const said = pending.trim();
-        setDraft({ picked: room.choices.find(c => c.label.trim() === said)?.id ?? null, text: pending });
+        setDraft({ picked: room.choices.find(c => c.label.trim() === said)?.id ?? null, text: pending, ...stanceOf(room) });
         void command('withdraw', { round: room.round }).then(ok => { if (ok) setOpen(true); });
       };
       ask = { cta: '已经决定，查看', body: (

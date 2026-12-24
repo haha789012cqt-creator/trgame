@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, messageOf } from './api';
 import { Cover } from './art';
 import type { Chronicle, HistoryEntry, HistoryPage, RecordLine, Room } from './contract';
+import { lossOf, sumOf } from './damage';
 import { goRoom } from './nav';
 import { Modal } from './ui';
 
@@ -26,7 +27,8 @@ function markdownOf(c: Chronicle, scope: Scope) {
     if (l.segment) { lines.push(`## ${plain(l.text)}`, ''); continue; }
     const who = l.who ? `**${plain(l.who)}**${l.private ? '（只给你）' : ''}：` : l.private ? '（只给你）' : '';
     if (l.roll) lines.push(`> ${who}${plain(l.roll.what)}检定，${l.roll.difficulty}难度，技能 ${l.roll.skill}，掷出 ${l.roll.value}，${LEVEL[l.roll.level]}`, '');
-    if (l.text) lines.push(`${l.roll ? '' : who}${plain(l.text).replace(/\n/g, '  \n')}`, '');
+    if (l.damage) lines.push(`> ${l.roll ? '' : who}伤害 ${plain(l.damage.formula)}，${plain(sumOf(l.damage))}${l.damage.armor > 0 ? `，护甲 ${l.damage.armor}` : ''}，${plain(lossOf(l.damage))}`, '');
+    if (l.text) lines.push(`${l.roll || l.damage ? '' : who}${plain(l.text).replace(/\n/g, '  \n')}`, '');
   }
   return lines.join('\n');
 }

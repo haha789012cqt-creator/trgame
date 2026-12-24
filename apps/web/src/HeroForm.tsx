@@ -1,8 +1,8 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { messageOf } from './api';
-import type { Card, Hero, HeroRules } from './contract';
+import type { Card, Hero, HeroRules, Invention } from './contract';
 import {
-  ATTR, attrLeft, attrMax, checkCard, cleanCard, copyCard, fillAttrs, fillSkills, finalOf, hpOf, LIMITS, qiOf, skillLeft, skillMax, skillsOf, SKILL_CAP, TRAIN_MAX,
+  ATTR, attrLeft, attrMax, basisOf, checkCard, cleanCard, copyCard, customOf, fillAttrs, fillSkills, finalOf, hpOf, LIMITS, OWN, ownMax, qiOf, skillLeft, skillMax, skillsOf, SKILL_CAP, TRAIN_MAX,
   type Part, type TextField,
 } from './heroRules';
 import { Snd } from './sound';
@@ -41,6 +41,44 @@ function Section({ part, title, note, tools, children }: { part: Part; title: st
       <div className="hx-h"><div><h3 tabIndex={-1}>{title}</h3><p className="sub">{note}</p></div>{tools}</div>
       {children}
     </section>
+  );
+}
+
+/** 自创属性和技能。数值从同一份余点里扣，主持审过才能用 */
+function Inventions({ rules, card, disabled, onChange }: { rules: HeroRules; card: Card; disabled: boolean; onChange: (c: Card) => void }) {
+  const list = customOf(card), full = list.length >= OWN.max, attrs = list.filter(x => x.kind === 'attribute').length;
+  const put = (next: Invention[]) => onChange(copyCard({ ...card, custom: next }));
+  const set = (i: number, part: Partial<Invention>) => put(list.map((x, n) => (n === i ? { ...x, ...part } : x)));
+  const add = (kind: Invention['kind']) => {
+    Snd.tap();
+    const left = kind === 'attribute' ? attrLeft(rules, card) : skillLeft(rules, card);
+    put([...list, { name: '', kind, description: '', value: Math.max(OWN.min, Math.min(40, Math.floor(left / OWN.step) * OWN.step)), basis: '' }]);
+  };
+  return (
+    <Section part="own" title="自创能力" note={`可以不写。最多 ${OWN.max} 项，其中属性最多 ${OWN.attrs} 项。数值从上面的余点里扣，收进名册和入场时主持都会审。`}
+      tools={<div className="row"><button type="button" className="btn alt sm" disabled={disabled || full} onClick={() => add('skill')}>添一项技能</button><button type="button" className="btn alt sm" disabled={disabled || full || attrs >= OWN.attrs} onClick={() => add('attribute')}>添一项属性</button></div>}>
+      {list.length > 0 && (
+        <ul className="hx-own">
+          {list.map((x, i) => {
+            const kind = x.kind === 'attribute' ? '自创属性' : '自创技能', label = x.name.trim() || kind;
+            return (
+              <li key={i}>
+                <div className="hx-own-h"><b>{kind}</b><button type="button" className="link" aria-label={`删去${label}`} disabled={disabled} onClick={() => put(list.filter((_, n) => n !== i))}>删去</button></div>
+                <label className="fld hx-f"><span>名字<small>汉字、字母或数字</small></span><input value={x.name} maxLength={OWN.name} autoComplete="off" disabled={disabled} onChange={e => set(i, { name: e.target.value })} /></label>
+                <label className="fld hx-f"><span>相当于</span>
+                  <select value={x.basis} disabled={disabled} onChange={e => set(i, { basis: e.target.value })}>
+                    <option value="" disabled>选一项已有的{x.kind === 'attribute' ? '属性' : '技能'}</option>
+                    {basisOf(rules, x.kind).map(k => <option key={k} value={k}>{k}</option>)}
+                  </select>
+                </label>
+                <div className="hx-own-v"><span>最终数值</span><Dial label={label} value={x.value} min={OWN.min} max={ownMax(rules, card, x)} step={OWN.step} disabled={disabled} onChange={value => set(i, { value })} /></div>
+                <label className="fld hx-f long"><span>说明<small>{Array.from(x.description).length}/{OWN.desc}</small></span><textarea rows={3} value={x.description} maxLength={OWN.desc} placeholder="怎么用，什么时候用得上，有什么限制" disabled={disabled} onChange={e => set(i, { description: e.target.value })} /></label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
   );
 }
 
@@ -106,6 +144,7 @@ function Editor({ rules, card, disabled, onChange }: { rules: HeroRules; card: C
           })}
         </ul>
       </Section>
+      <Inventions rules={rules} card={card} disabled={disabled} onChange={onChange} />
     </>
   );
 }
@@ -118,7 +157,8 @@ export function HeroForm({ desk, onSaved, saveText = '收进名册' }: { desk: H
   const [error, setError] = useState('');
   const box = useRef<HTMLFormElement>(null);
   if (!rules || !draft) return null;
-  const { card } = draft, problems = checkCard(rules, card), attrs = attrLeft(rules, card), points = skillLeft(rules, card);
+  const { card } = draft, taken = desk.nameTaken(card.name, draft.id), audit = customOf(card).length > 0;
+  const problems = [...(taken ? [{ part: 'who' as const, text: `名册里已经有一位${card.name.trim()}，换个名字` }] : []), ...checkCard(rules, card)], attrs = attrLeft(rules, card), points = skillLeft(rules, card);
   const change = (c: Card) => { setError(''); desk.change(c); };
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -149,11 +189,11 @@ export function HeroForm({ desk, onSaved, saveText = '收进名册' }: { desk: H
       </dl>
       <Editor rules={rules} card={card} disabled={busy} onChange={change} />
       <div className="hx-end">
-        <p role="status" className={error || (tried && problems.length) ? 'err' : 'sub'}>
-          {error || problems[0]?.text || (attrs + points > 0 ? '还有余点，可以留着，也可以直接收进名册。' : '配点已核对。')}
+        <p role="status" className={error || taken || (tried && problems.length) ? 'err' : 'sub'}>
+          {busy ? (audit ? '主持正在审这张卡和自创能力，要等一会儿。没通过也不会丢，可以接着改。' : '正在收进名册，主持可能要先看一眼。') : error || problems[0]?.text || (attrs + points > 0 ? '还有余点，可以留着，也可以直接收进名册。' : '配点已核对。')}
         </p>
         <button type="button" className="btn alt" disabled={busy} onClick={desk.close}>{isDirty(draft) ? '先放着' : '返回'}</button>
-        <button className="btn" disabled={busy}>{busy ? '正在保存' : saveText}</button>
+        <button className="btn" disabled={busy}>{busy ? (audit ? '正在审卡' : '正在保存') : saveText}</button>
       </div>
     </form>
   );

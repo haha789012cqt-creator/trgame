@@ -1,0 +1,128 @@
+/* 生平、自创能力、地图、记事本、场景插画、多人战斗和伤害骰。变量与断点沿用前几份样式 */
+
+/* ===== 去向与生平 ===== */
+.fate-tag{display:inline-block;font:700 12.500px/1.5 var(--sans);font-style:normal;padding:0 7px;margin-left:9px;border:1.5px solid var(--ink2);color:var(--ink2);border-radius:2px;white-space:nowrap;vertical-align:2px}
+.fate-tag.f-new{border-color:var(--key);color:var(--key)}.fate-tag.f-escaped{border-color:var(--ok);color:var(--ok)}
+.fate-tag.f-active{background:var(--spot);border-color:var(--spot);color:#211a4d}
+.fate-tag.f-pending{border-style:dashed;color:var(--ink);border-color:var(--ink)}
+.fate-tag.f-stranded{border-color:var(--red);color:var(--red)}.fate-tag.f-dead{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.hero-card.idle .seal{background:var(--ink2);box-shadow:inset 0 0 0 2px var(--ink2),inset 0 0 0 4px var(--sheet)}
+.life{display:grid;list-style:none;margin:6px 0 0;padding:0}
+.life>li{position:relative;padding:0 0 17px 28px;border-left:3px solid var(--ink);margin-left:8px;overflow-wrap:anywhere}
+.life>li:last-child{border-left-color:transparent;padding-bottom:2px}
+.life>li:before{content:"";position:absolute;left:-10.500px;top:4px;width:18px;height:18px;transform:rotate(45deg);background:var(--key);border:3px solid var(--sheet);outline:2px solid var(--ink)}
+.life>li.f-escaped:before{background:var(--ok)}.life>li.f-dead:before{background:var(--ink)}.life>li.f-stranded:before{background:var(--red)}.life>li.f-pending:before,.life>.life-next:before{background:var(--sheet)}
+.life summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;list-style:none;min-height:28px}.life summary::-webkit-details-marker{display:none}
+.life summary>span{font:700 13px/1.6 var(--sans);color:var(--ink2)}.life summary>b{font-size:17px;font-weight:800}.life summary .fate-tag{margin-left:0}
+.life time{margin-left:auto;font-size:13px;color:var(--ink2)}.life summary:after{content:"展开";font-size:13px;color:var(--key);text-decoration:underline;text-underline-offset:3px}.life details[open] summary:after{content:"收起"}
+.life-text{font:400 17px/1.8 var(--fang);white-space:pre-wrap;margin-top:5px;max-width:42em}.life-end{font-weight:800;margin-top:5px}
+.life-why{background:var(--deep);padding:7px 11px;margin-top:8px;font-size:14.500px}.life-why b{margin-right:10px}
+.life .link{color:var(--key);padding:7px 0}.life-next{color:var(--ink2);font-size:14px}
+.resolve{border:2px dashed var(--ink);background:var(--paper);padding:11px 14px;display:grid;gap:8px;justify-items:start}.resolve p:empty{display:none}
+.fate .life-text{border-top:1px solid var(--line);padding-top:8px}.fate.f-dead{border-width:4px double var(--ink)}
+.gm-says{border-left:4px solid var(--spot);padding:2px 0 2px 12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}.gm-says b{display:block;font-size:14px}
+.refused{border:2px solid var(--red);background:var(--sheet);padding:12px 15px;display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px;margin-bottom:14px}.refused p{flex-basis:100%;overflow-wrap:anywhere;white-space:pre-wrap}.refused b{display:block;color:var(--red)}
+
+/* ===== 自创能力 ===== */
+.own{display:grid;gap:10px;list-style:none;margin:0;padding:0}
+.own li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;border-left:4px solid var(--spot);padding-left:11px;overflow-wrap:anywhere}
+.own small{display:block;font-weight:400;font-size:12.500px;color:var(--ink2)}.own output{font:600 24px/1.1 var(--num)}.own p{grid-column:1/-1;font-size:14.500px;line-height:1.6}
+.hx-own{display:grid;gap:16px;list-style:none;margin:0;padding:0}
+.hx-own>li{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:12px 18px;align-items:start;border:2px solid var(--ink);background:var(--sheet);padding:12px 15px 15px}
+.hx-own-h{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:6px}
+.hx-own .long{grid-column:1/-1}.hx-own select{width:100%;min-height:42px;font:400 16px/1.3 var(--sans);color:var(--ink);background:var(--paper);border:1.5px solid var(--ink2);padding:5px 8px;border-radius:0}
+.hx-own-v{display:grid;gap:5px;font-weight:700;font-size:14px}
+
+/* ===== 资料页签 ===== */
+.tabs.lots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}.tabs.lots button{text-align:center;white-space:nowrap}
+
+/* ===== 地图 ===== */
+.atlas,.people{display:grid;gap:12px;align-content:start;overflow-wrap:anywhere}
+.atlas h3,.people h3{font-size:16px;font-weight:800;margin:0}.atlas h3 small{font-weight:400;font-size:13px;color:var(--ink2);margin-left:9px}
+.route{display:block;width:100%;max-width:440px;height:auto;margin:5px auto 0;background:var(--paper);border:1.5px solid var(--line)}
+.rt-bed,.rt-step{fill:none;stroke-linejoin:round;stroke-linecap:round}.rt-bed{stroke:var(--ink);stroke-width:9}.rt-step{stroke:var(--paper);stroke-width:3;stroke-dasharray:1 8}
+.stop{cursor:pointer;outline:none}.stop-hit{fill:transparent}.stop text{font:600 14px/1 var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round}
+.stop:hover .stop-hit{fill:color-mix(in srgb,var(--spot) 14%,transparent)}.stop.on .stop-hit{fill:color-mix(in srgb,var(--spot) 24%,transparent)}.stop.on text{font-weight:900}
+.stop:focus-visible .stop-hit{stroke:var(--key);stroke-width:3}
+.mk-here{fill:var(--spot);stroke:var(--ink);stroke-width:3}.mk-halo{fill:var(--paper);stroke:var(--spot);stroke-width:3}.mk-flag{fill:none;stroke:#211a4d;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.mk-been{fill:var(--ink);stroke:var(--paper);stroke-width:3}.mk-door{fill:var(--paper)}
+.mk-heard,.mk-chart{fill:var(--paper);stroke:var(--ink2);stroke-width:2.500;stroke-dasharray:4 3.500}.mk-chart{stroke-dasharray:none}.mk-line{fill:none;stroke:var(--ink2);stroke-width:2.500;stroke-linecap:round}
+.place{position:sticky;bottom:-18px;display:grid;gap:5px;border:2px solid var(--ink);border-left:7px solid var(--ink2);background:var(--sheet);padding:10px 13px 12px;max-height:46vh;overflow:auto}
+.place.s-current{border-left-color:var(--spot)}.place.s-visited{border-left-color:var(--ink)}.place p{line-height:1.65}.place .link{justify-self:start;color:var(--key);padding:4px 0}
+
+/* ===== 记事本 ===== */
+.people ul,.deeds{list-style:none;margin:0;padding:0;display:grid}
+.people li>button{width:100%;text-align:left;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.people .seal{width:38px;height:38px;font-size:20px}.people li button>span{display:grid;gap:1px;min-width:0}.people li button b{font-size:16px}
+.people ul span span{font-size:13.500px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.people em{font-style:normal;font-size:13px;color:var(--ink2)}
+.people h3{font-size:22px;outline-offset:4px}.people h4{font-size:14px;margin:4px 0 0}.people .back{justify-self:start;color:var(--key);padding:4px 0}
+.stance{border-left:4px solid var(--spot);padding-left:12px;line-height:1.65}.stance b{display:block;font-size:13px}
+.deeds li>*{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:2px 10px!important;padding:9px 4px}.deeds li>div{border-bottom:1px solid var(--line)}
+.deeds small{grid-column:1/-1;font-size:12.500px;color:var(--ink2)}.deeds small:empty{display:none}.deeds span{display:block!important;font:400 16px/1.7 var(--fang)}.deeds .said{border-left:3px solid var(--ink2);padding-left:9px}
+.deeds u{align-self:end;font-size:13px;color:var(--key);text-underline-offset:3px}.people li>button:hover{background:var(--deep)}.people li>button:focus-visible{outline-offset:-3px}
+.ask-more{margin:2px 0 10px}
+
+/* 从地图或记事本跳过来的那一行 */
+.it.found{outline:3px solid var(--spot);outline-offset:7px;background:color-mix(in srgb,var(--spot) 16%,transparent)}
+
+/* ===== 场景插画 ===== */
+.it:has(>.bd>.scene){align-items:start}.k-seg .scene{margin:12px 0 0 82px}
+.scene{margin:0;border:2.5px solid var(--ink);background:#f4f2ec;color:#2b2175;min-width:0}
+.scene-pic{overflow-x:auto;overscroll-behavior-x:contain;cursor:pointer}.scene svg{display:block;width:100%;aspect-ratio:640/138}
+.scene.open svg{aspect-ratio:640/240;min-width:0}
+.scene button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:5px 11px;font-size:13.500px;color:#2b2175;border-top:2.5px solid #2b2175}.scene button span{text-decoration:underline;text-underline-offset:3px}
+.scene button:focus-visible{outline-offset:-4px;outline-color:#2b2175}.scene figcaption{padding:0 11px 9px;font-size:14px;line-height:1.6}
+
+/* ===== 多个对手 ===== */
+.battle.many{display:block;padding:9px 26px 11px}.battle .round{font-size:13.500px}.battle .round b{font-size:15px;font-weight:900;margin-right:11px}
+.battle.many ul{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:9px 22px;max-height:min(30vh,250px);overflow:auto}
+.battle.many li{border-left:4px solid #6d64b5;padding-left:10px;min-width:0}.battle.many li.aim{border-left-color:var(--spot)}.battle.many li.gone{opacity:.62}.battle.many .gone b{text-decoration:line-through}
+.battle.many .foe{gap:9px}.battle.many .foe b{font-size:16px}.battle.many small{margin:0}.battle.many em{font-size:17px}.battle.many li p{font-size:13.500px;line-height:1.45;margin-top:2px}.foe-out{font-size:13.500px}
+.stance-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px;margin-bottom:11px}.stance-row fieldset{border:0;margin:0;padding:0;min-width:0}.stance-row legend{font-weight:700;font-size:13.500px;padding:0;margin-bottom:4px}
+.picks{display:flex;flex-wrap:wrap;gap:8px}.picks button{flex:1 1 112px;min-height:44px;border:2px solid var(--ink2);background:var(--sheet);padding:5px 11px;text-align:left;overflow-wrap:anywhere}
+.picks b{display:block;font-size:15px}.picks span{font-size:12.500px;color:var(--ink2)}.picks [aria-pressed=true]{border-color:var(--ink);background:var(--spot);color:#211a4d}.picks [aria-pressed=true] span{color:#211a4d}
+.slips .slip span{overflow-wrap:anywhere;white-space:pre-line}
+
+/* ===== 伤害骰 ===== */
+.chips{display:inline-flex;flex-wrap:wrap;gap:5px}.chip-die{width:38px;height:38px;flex:none}.chip-die path{fill:var(--key);stroke:var(--ink);stroke-width:1.500;stroke-linejoin:round}.chip-die text{font:700 17px/1 var(--num);fill:var(--keyfg)}
+.dmg .rr{gap:8px 14px}.dmg .rr strong{font:600 27px/1.1 var(--num);overflow-wrap:anywhere}.dmg-loss{font-weight:800}
+.dmg.line{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;padding:7px 12px}.dmg.line .chip-die{width:30px;height:30px}.dmg.line b{font:600 20px/1.2 var(--num)}
+.dmg-sum{min-height:74px;margin-top:8px;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;align-content:start;gap:3px 14px;position:relative;z-index:3}.dmg-sum strong{font:600 34px/1.15 var(--num)}.dmg-sum p{flex-basis:100%;font-size:18px}
+
+@media(max-width:999px){
+  .fate .btn,.resolve .btn,.refused .btn,.refused .link,.life .link,.hx-own .link,.place .link,.people .back,.scene button,.life summary{min-height:44px}
+  .life summary{align-items:center}.battle.many{padding:7px 14px 8px}.battle.many ul{max-height:min(24vh,190px);gap:6px 16px}
+}
+@media(max-width:639px){
+  .hx-own>li{grid-template-columns:minmax(0,1fr);padding:11px 12px 13px}.k-seg .scene{margin-left:0}
+  .stance-row{grid-template-columns:minmax(0,1fr)}.battle.many ul{grid-template-columns:minmax(0,1fr)}.life>li{padding-left:22px}.life time{margin-left:0}
+}
+.short .battle.many ul{max-height:84px}.short .dmg-sum{min-height:56px}.short .dmg-sum strong{font-size:26px}
+.short #dock:has(textarea:focus) .stance-row{display:none}
+
+.aim-select{display:none}
+@media(max-width:999px){
+ .stance-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;margin-bottom:8px}
+ .stance-row .aim-buttons{display:none}
+ .stance-row .aim-select{display:grid;font-size:13px;font-weight:700;gap:4px}
+ .aim-select select{border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);width:100%;min-width:0;border-radius:0;padding:0 4px;font:inherit;min-height:44px}
+ .stance-row .picks{gap:5px;flex-wrap:nowrap}
+ .stance-row .picks button{flex:1;min-width:0;padding:2px;text-align:center}
+ .stance-row .picks span{display:none}
+ #dock.flow:has(.stance-row) {max-height:60%}
+ .battle.many ul{max-height:124px}
+ #dock.flow:has(.stance-row) .fw-ask {scroll-padding-bottom:58px}
+ .fw-ask .slip{overflow-wrap:anywhere}
+}
+
+@media(max-width:639px) {
+ .battle.many ul{display:flex;gap:10px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;max-height:96px}
+ .battle.many li{flex:0 0 min(91%,268px);scroll-snap-align:start}
+ .battle.many .round{font-size:12px}
+ .battle.many .round b{font-size:13px}
+ .battle.many .foe b{font-size:14px}
+ .battle.many .foe-hp{margin-top:2px}
+ .battle.many li p{font-size:12px}
+ .battle.many .round:has(+ul li+li)::after{content:' · 左右滑动查看'}
+ .battle.many ul:has(>li:only-child) li{flex-basis:100%}
+}

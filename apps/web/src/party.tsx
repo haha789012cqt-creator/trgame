@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Badge } from './art';
 import type { Room } from './contract';
 import { storyOf } from './stories';
@@ -27,7 +28,7 @@ export function Party({ room }: { room: Room }) {
               <span>{[m.name && m.nick !== m.name ? m.nick : '', job, m.online ? '' : '离线'].filter(Boolean).join('，')}</span>
               <HpBar hp={m.hp} max={m.maxHp} label="生命" />
             </div>
-            {m.hp !== undefined && <em>{Math.max(0, m.hp)}{m.maxHp ? `/${m.maxHp}` : ''}</em>}
+            {m.hp !== undefined && <em>{hpText(m.hp, m.maxHp, room)}</em>}
           </li>
         );
       })}
@@ -35,8 +36,34 @@ export function Party({ room }: { room: Room }) {
   );
 }
 
+/** 归零是倒地，不等于去世；结团后的去向另有结论 */
+export const hpText = (hp: number, max: number | undefined, room: Room) => `${Math.max(0, hp)}${max ? `/${max}` : ''}${hp <= 0 && room.phase === 'play' ? '，倒地' : ''}`;
+
 /** 当前怪物：名称、血量、下一步意图，贴在剧情上方 */
-export function BattleBar({ battle }: { battle: NonNullable<Room['battle']> }) {
+export function BattleBar({ battle, aim }: { battle: NonNullable<Room['battle']>; aim?: string }) {
+  const list=useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const el=list.current, picked=el?.querySelector<HTMLElement>('.aim');
+    if (!el || !picked) return;
+    if (el.scrollWidth>el.clientWidth) el.scrollLeft += picked.getBoundingClientRect().left - el.getBoundingClientRect().left;
+    else if(el.scrollHeight>el.clientHeight) el.scrollTop += picked.getBoundingClientRect().top-el.getBoundingClientRect().top;
+  },[aim,battle.round]);
+  if (battle.foes?.length) {
+    return (
+      <section className="battle many" aria-label="战斗">
+        <p className="round"><b>第 {battle.round} 回合</b>还有 {battle.foes.filter(f => f.hp > 0).length} 个对手</p>
+        <ul ref={list} tabIndex={0} aria-label="对手">
+          {battle.foes.map(f => (
+            <li key={f.id} className={`${f.hp <= 0 ? 'gone' : ''} ${f.id === aim ? 'aim' : ''}`}>
+              <div className="foe"><b>{f.name}</b>{f.id === aim && <small>目标</small>}</div>
+              {f.hp > 0 ? <div className="foe-hp"><HpBar hp={f.hp} max={f.maxHp} label={`${f.name}生命`} /><em aria-hidden="true">{f.hp}/{f.maxHp}</em></div> : <span className="foe-out">已经倒下</span>}
+              {f.hp > 0 && f.intent && <p>{f.intent} · 敏捷 {f.dex} · 闪避 {f.dodge}</p>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   return (
     <section className="battle" aria-label="战斗">
       <div className="foe"><b>{battle.name}</b><span>第 {battle.round} 回合</span></div>

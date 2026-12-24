@@ -21,7 +21,7 @@ const POLL_MS = 10_000;
 
 /** 行动或插话被拒的原因，说清楚之前一直留着 */
 export interface Refusal { text: string; at: number; question: boolean }
-const SPEAKING = new Set(['submit', 'intervene']);
+const SPEAKING = new Set(['submit', 'intervene', 'ready']);
 
 export type Command = (type: string, fields?: Record<string, unknown>) => Promise<boolean>;
 

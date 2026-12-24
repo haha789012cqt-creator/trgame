@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, messageOf, post } from './api';
-import type { Card, Hero, HeroRules, Roster } from './contract';
+import type { Card, Hero, HeroRules, Invention, Roster } from './contract';
 import { copyCard } from './heroRules';
 import { readPref, writePref } from './prefs';
 
@@ -20,7 +20,7 @@ export function useHeroRules(): HeroRules | null {
 }
 
 /** stamp 变化时重取，例如准备状态变了 */
-function useRoster(stamp: string) {
+export function useRoster(stamp: string) {
   const [roster, setRoster] = useState<Roster | null>(null);
   const [error, setError] = useState('');
   const turn = useRef(0), alive = useRef(true);
@@ -48,7 +48,12 @@ function useRoster(stamp: string) {
     if (alive.current) setRoster(r => r && { ...r, heroes: r.heroes.some(h => h.id === hero.id) ? r.heroes.map(h => (h.id === hero.id ? hero : h)) : [hero, ...r.heroes] });
     return hero;
   }, []);
-  return { roster, error, reload, save };
+  /** 裁定回来的新版本，直接换进名册 */
+  const patch = useCallback((hero: Hero) => {
+    turn.current++;
+    if (alive.current) setRoster(r => r && { ...r, heroes: r.heroes.map(h => (h.id === hero.id ? hero : h)) });
+  }, []);
+  return { roster, error, reload, save, patch };
 }
 
 /* ---------- 草稿 ---------- */
@@ -58,7 +63,8 @@ type Drafts = Record<string, CardDraft>;
 const NEW = 'new';
 const isCard = (c: unknown): c is Card => {
   const x = c as Partial<Card> | null;
-  return !!x && typeof x.name === 'string' && Array.isArray(x.attr) && x.attr.every(n => typeof n === 'number') && !!x.occ && typeof x.occ === 'object';
+  const own = (v: unknown) => { const i = v as Partial<Invention> | null; return !!i && typeof i.name === 'string' && typeof i.description === 'string' && typeof i.value === 'number' && typeof i.basis === 'string' && (i.kind === 'attribute' || i.kind === 'skill'); };
+  return !!x && (x.custom === undefined || (Array.isArray(x.custom) && x.custom.every(own))) && typeof x.name === 'string' && Array.isArray(x.attr) && x.attr.every(n => typeof n === 'number') && !!x.occ && typeof x.occ === 'object';
 };
 function loadDrafts(key: string): Drafts {
   try {
@@ -70,7 +76,7 @@ export const isDirty = (d: CardDraft) => JSON.stringify(d.card) !== JSON.stringi
 
 /** 名册、草稿和正在写的那张卡。人物库和开局前的房间共用；草稿按账号分开存 */
 export function useHeroDesk(account: string, stamp = '') {
-  const { roster, error, reload, save } = useRoster(stamp);
+  const { roster, error, reload, save, patch } = useRoster(stamp);
   const key = `hero-drafts:${account}`;
   const [drafts, setDrafts] = useState<Drafts>(() => loadDrafts(key));
   const [open, setOpen] = useState<string | null>(null);
@@ -92,8 +98,12 @@ export function useHeroDesk(account: string, stamp = '') {
   const unfinished = waiting && isDirty(waiting) ? waiting : undefined;
 
   const start = (d: CardDraft) => { const slot = d.id ?? NEW; put(slot, d); setClash(null); setOpen(slot); };
+  /** 名册里已有的名字不能再建，去世的也算 */
+  const nameTaken = (name: string, id?: string) => !!name.trim() && !!roster?.heroes.some(h => h.id !== id && h.card.name.trim() === name.trim());
   /** 照着一张卡写新人。已有没写完的新人时先问一句 */
-  const create = (card: Card) => {
+  const create = (from: Card) => {
+    // 同名不能再建，照着已有的人写时名字留空
+    const card = nameTaken(from.name) ? { ...from, name: '' } : from;
     const d: CardDraft = { card: copyCard(card), from: copyCard(card) };
     if (unfinished) setClash(d); else start(d);
   };
@@ -126,7 +136,7 @@ export function useHeroDesk(account: string, stamp = '') {
     }
   };
   return {
-    rules, heroes: roster?.heroes ?? [], error, reload, save,
+    rules, heroes: roster?.heroes ?? [], error, reload, save, patch, nameTaken,
     draft, change, close, submit, create, edit,
     unfinished, resume: () => { setClash(null); setOpen(NEW); }, drop: () => put(NEW, null),
     clash, replace: () => { if (clash) start(clash); }, cancelClash: () => setClash(null),
