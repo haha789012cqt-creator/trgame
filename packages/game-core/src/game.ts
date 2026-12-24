@@ -33,7 +33,7 @@ export type Player = {
   progress?: Progress
 }
 export type Move = { id: string; label: string; text?: string; silent?: boolean; reaction?: string }
-type Log = RecordLine & { to?: string; seat?: string }
+type Log = RecordLine & { to?: string; seat?: string; question?: boolean }
 type Note = { id: string; text: string; readers: string[] }
 export type Game = {
   code: string
@@ -226,7 +226,13 @@ function beginScene(g: Game, p: Pack, digit: Digit, now: number) {
       }
       g.round++
       runSteps(g, p, n.enter, tagsFor(g), digit)
-      if (n.prompt) emit(g, '主持', personalize(g, n.prompt, f.lead))
+      if (n.prompt)
+        g.feed.push({
+          id: nextId(g),
+          who: '主持',
+          text: personalize(g, n.prompt, f.lead),
+          question: true,
+        })
       return
     }
     while (f.cursor < n.enter.length) {
@@ -522,7 +528,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     submittedCount: active && !hidden ? Object.keys(g.pending).length : undefined,
     requiredCount: active && !hidden ? actors(g, p).length : undefined,
     feed: g.feed
-      .filter((x) => !x.to || (seat && x.to.includes(seat)))
+      .filter((x) => (!x.question || !spectator) && (!x.to || (seat && x.to.includes(seat))))
       .map(({ id, who, text, to, roll, segment, seat: s }) => ({
         id,
         who,

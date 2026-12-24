@@ -86,3 +86,44 @@ test('reasonable off-menu actions and repeated dialogue can be performed', async
     assert.equal(d.id, '@roleplay')
   }
 })
+test('continuous hosting uses the anchored line, without inferring an irreversible answer from a question', async () => {
+  const opt = [
+    { id: 'ask', label: '询问天气', terms: ['天气'] },
+    { id: 'go', label: '启程', terms: ['上车'] },
+  ]
+  const c = {
+    ...ctx,
+    story: 'sample',
+    continuous: { mode: 'decision' as const, topics: ['ask'], anchor: '快下雨了。' },
+  }
+  let prompt = '',
+    sent = ''
+  const question = await decide(
+    '我现在上车吗？',
+    opt,
+    async (sys, data) => {
+      prompt = sys
+      sent = JSON.stringify(data)
+      return '{"choice":"go"}'
+    },
+    c,
+  )
+  assert.equal(question.id, '@roleplay')
+  assert.doesNotMatch(prompt, /话筒|妹妹/)
+  assert.match(sent, /快下雨了/)
+  assert.doesNotMatch(sent, /启程/)
+  assert.equal((await decide('天气怎么样', opt, undefined, c)).id, 'ask')
+  assert.equal((await decide('快上车', opt, undefined, c)).id, 'go')
+  assert.equal((await decide('不要上车', opt, undefined, c)).id, '@roleplay')
+  assert.equal(
+    (
+      await decide(
+        '我把伞递给他',
+        opt,
+        async () => '{"choice":"@roleplay","line":"他朝伞下缩了缩。"}',
+        c,
+      )
+    ).line,
+    '他朝伞下缩了缩。',
+  )
+})

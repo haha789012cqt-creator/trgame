@@ -6,6 +6,8 @@ import { Pool, type PoolClient } from 'pg'
 import type { Home, Story } from '../../../packages/contracts/src/index.js'
 import {
   open,
+  advance,
+  handChoices,
   view,
   player,
   join,
@@ -16,6 +18,8 @@ import {
 } from '../../../packages/game-core/src/game.js'
 import { packSchema, verifyPack } from '../../../packages/game-core/src/pack.js'
 import { ensure, GameError } from '../../../packages/game-core/src/error.js'
+import { nextWake, validateHand, expireHands } from '../../../packages/game-core/src/flow.js'
+import { Playback } from './playback.js'
 import { audit } from './log.js'
 import { hash, type Identity } from './auth.js'
 import { decide, model, narrate } from './gm.js'
@@ -36,13 +40,12 @@ const packs = Object.fromEntries(
       return [id, load(id)]
     }),
 )
+const priority = (id: string) => (id === 'pier' ? 0 : id === 'train' ? 1 : 2)
 const catalog = Object.fromEntries(
   Object.values(packs)
-    .sort((a, b) =>
-      a.story === 'train' ? -1 : b.story === 'train' ? 1 : a.story.localeCompare(b.story),
-    )
+    .sort((a, b) => priority(a.story) - priority(b.story) || a.story.localeCompare(b.story))
     .map((p) => {
-      const watch = p.cast === 'watch'
+      const watch = p.cast === 'watch' || p.cast === 'travellers'
       const multi = watch || (p.cast ?? p.story) === 'train'
       const info = p.info
       return [
@@ -110,17 +113,48 @@ export class Store {
           phase,
           title: p.title,
           clock:
-            p.cast === 'watch'
-              ? '余 ' + n + ' 轮'
-              : (p.cast ?? p.story) === 'train'
-                ? '剩余 ' + n + ' 段'
-                : '剩余 ' + n * 30 + ' 秒',
+            p.cast === 'travellers'
+              ? phase === 'end'
+                ? '已完结'
+                : phase === 'lobby'
+                  ? '准备中'
+                  : '连续叙事'
+              : p.cast === 'watch'
+                ? '余 ' + n + ' 轮'
+                : (p.cast ?? p.story) === 'train'
+                  ? '剩余 ' + n + ' 段'
+                  : '剩余 ' + n * 30 + ' 秒',
         }
       })
     return { catalog, name: person.name, loggedIn: person.loggedIn, rooms, ai: !!model }
   }
-  async read(code: string, uid: string) {
-    const g = await lookup(this.pool, code)
+  private playback = new Playback((code, present) => this.tick(code, present))
+  async attach(code: string, uid: string, id: string) {
+    return this.playback.attach(await lookup(this.pool, code), uid, id)
+  }
+  private async tick(code: string, present: (g: Game) => boolean) {
+    const { game, changed } = await this.transaction(async (db) => {
+      const g = await lookup(db, code, true)
+      if (!present(g) || !advance(g, packs[g.story], digit, Date.now()))
+        return { game: g, changed: false }
+      g.version++
+      await db.query('UPDATE rooms SET state=$1, updated_at=now() WHERE code=$2', [g, code])
+      return { game: g, changed: true }
+    })
+    if (changed)
+      this.notify(
+        game.players.map((m) => m.uid),
+        code,
+      )
+    return game
+  }
+  async read(code: string, uid: string, poll = false) {
+    let g = await lookup(this.pool, code)
+    const present = (state: Game) => state.players.some((m) => m.uid === uid && m.seat)
+    if (poll && present(g) && (nextWake(g) ?? Infinity) <= Date.now()) {
+      g = await this.tick(code, present)
+      this.playback.schedule(g)
+    }
     return view(g, packs[g.story], uid, !!model, this.online)
   }
   async transaction<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -137,12 +171,32 @@ export class Store {
       c.release()
     }
   }
-  async execute(uid: string, input: Input) {
+  private inflight = new Map<string, { digest: string; work: ReturnType<Store['apply']> }>()
+  async execute(uid: string, input: Input, verify?: () => Promise<void>) {
+    const key = uid + ':' + input.requestId,
+      digest = hash(JSON.stringify(input))
+    const current = this.inflight.get(key)
+    if (current) {
+      ensure(current.digest === digest, '重复请求的内容不一致', 409)
+      return current.work
+    }
+    const work = this.apply(uid, input, digest, verify)
+    this.inflight.set(key, { digest, work })
+    try {
+      return await work
+    } finally {
+      this.inflight.delete(key)
+    }
+  }
+  private async apply(uid: string, input: Input, digest: string, verify?: () => Promise<void>) {
     ensure(uid, '请先登录', 401)
     const { requestId, type } = input
     const startedAt = Date.now()
-    audit('command', { verb: type, round: input.round, free: !!input.text && type === 'submit' })
-    const digest = hash(JSON.stringify(input))
+    audit('command', {
+      verb: type,
+      round: input.round,
+      free: !!input.text && (type === 'submit' || type === 'intervene'),
+    })
     const receipt = async (db: Db) => {
       const row = (
         await db.query('SELECT code,digest FROM receipts WHERE actor=$1 AND request_id=$2', [
@@ -161,20 +215,32 @@ export class Store {
     // Free-text classification involves network I/O. Never hold a lock while waiting.
     const action = { ...input }
     let observed: string | undefined, reaction: string | undefined
-    if (type === 'submit' && input.code && input.text) {
+    const speaking = type === 'intervene'
+    if (speaking) ensure(input.text && !input.choice, '请直接说出想做的事')
+    if ((type === 'submit' || speaking) && input.code && input.text) {
       const g = await lookup(this.pool, input.code),
         seat = player(g, uid).seat,
         p = packs[g.story]
       const n = p.nodes[g.node]
-      ensure(
-        seat && g.phase === 'play' && g.round === input.round && actors(g, p).includes(seat) && n.free,
-        '当前不能提交自由行动',
-        409,
-      )
-      ensure(!input.choice, '编辑后的行动请直接提交文字')
-      observed = JSON.stringify(g.pending[seat] ?? null)
-      const choices = options(g, p, seat)
-      if (n.message) action.choice = 'message'
+      ensure(seat && g.phase === 'play', '当前不能行动', 409)
+      const now = Date.now()
+      expireHands(g, now)
+      const hand = speaking ? validateHand(g, seat, input, now) : undefined
+      if (!speaking) {
+        ensure(
+          g.round === input.round &&
+            actors(g, p).includes(seat) &&
+            n.free &&
+            !Object.keys(g.flow?.hands ?? {}).length,
+          '当前不能提交自由行动',
+          409,
+        )
+        ensure(!input.choice, '编辑后的行动请直接提交文字')
+        observed = JSON.stringify(g.pending[seat] ?? null)
+      }
+      const topics = handChoices(g, p, seat)
+      const choices = [...(speaking ? [] : options(g, p, seat)), ...topics]
+      if (n.message && !speaking) action.choice = 'message'
       else {
         const started = Date.now()
         let status = 'failed'
@@ -182,15 +248,25 @@ export class Store {
           const facts = g.feed
             .filter((l) => !l.seat && !l.segment && !l.to && l.who !== 'AI 主持')
             .slice(-7)
-            .map((l) => l.text)
+            .map((l) => (g.flow && l.who !== '主持' ? l.who + '：' + l.text : l.text))
           const decision = await decide(input.text, choices, model, {
             story: g.story,
             seat,
             scene: n.scene || p.scene,
-            prompt: n.prompt,
+            prompt: speaking ? '' : n.prompt,
             facts,
-            open: n.cost > 0,
+            open: !!g.flow || n.cost > 0,
+            continuous: g.flow
+              ? {
+                  mode: speaking ? 'aside' : 'decision',
+                  topics: topics.map((t) => t.id),
+                  anchor: hand?.anchor
+                    ? g.feed.find((l) => l.id === hand.anchor && !l.to)?.text
+                    : undefined,
+                }
+              : undefined,
           })
+          if (model && verify) await verify()
           action.choice = decision.id
           reaction = decision.line
           status = decision.source
@@ -237,7 +313,7 @@ export class Store {
               '原行动已修改，请检查后重试',
               409,
             )
-          command(g, p, uid, action, digit, reaction)
+          command(g, p, uid, action, digit, reaction, Date.now())
         }
         g.version++
         const roster = g.players.map((m) => m.uid)
@@ -250,6 +326,7 @@ export class Store {
         else await db.query('DELETE FROM rooms WHERE code=$1', [g.code])
         if (
           model &&
+          !g.flow &&
           g.phase === 'play' &&
           g.round !== round &&
           !privateBefore &&
@@ -286,6 +363,7 @@ export class Store {
       this.notify(data.leave, input.code)
       return { left: true }
     }
+    this.playback.schedule(data)
     audit('committed', {
       verb: type,
       story: data.story,
@@ -359,6 +437,7 @@ export class Store {
   }
   async close() {
     this.closing = true
+    this.playback.close()
     await this.pool.end()
   }
 }

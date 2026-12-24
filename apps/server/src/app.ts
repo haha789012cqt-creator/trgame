@@ -33,7 +33,30 @@ const join = z.object({ requestId: rid, code, nick })
 const cmd = z
   .object({
     requestId: rid,
-    type: z.enum(['ready', 'unready', 'start', 'chat', 'leave', 'submit', 'withdraw', 'share', 'vote']),
+    type: z.enum([
+      'ready',
+      'unready',
+      'start',
+      'chat',
+      'leave',
+      'submit',
+      'withdraw',
+      'share',
+      'vote',
+      'raiseHand',
+      'renewHand',
+      'releaseHand',
+      'intervene',
+    ]),
+    sceneRevision: z.number().int().positive().optional(),
+    anchorEventId: z
+      .string()
+      .regex(/^[0-9]{1,16}$/)
+      .optional(),
+    handId: z
+      .string()
+      .regex(/^h[0-9]{1,16}$/)
+      .optional(),
     seat: z.string().max(1).optional(),
     card: z.unknown().optional(),
     to: z.string().max(15).optional(),
@@ -43,7 +66,7 @@ const cmd = z
     choice: z.string().max(60).optional(),
     confirmed: z.boolean().optional(),
   })
-  .refine((c) => c.type === 'submit' || !c.text || c.text.length <= 500)
+  .refine((c) => c.type === 'submit' || c.type === 'intervene' || !c.text || c.text.length <= 500)
 @Catch()
 class Errors implements ExceptionFilter {
   catch(err: unknown, host: ArgumentsHost) {
@@ -103,7 +126,7 @@ export async function serve(port: number) {
       @Res({ passthrough: true }) res: Response,
       @Param('code') id: string,
     ) {
-      return db.read(code.parse(id), (await who(r, res)).uid)
+      return db.read(code.parse(id), (await who(r, res)).uid, r.query.playback === 'poll')
     }
     @Post('rooms') @HttpCode(200) async create(
       @Req() r: Request,
@@ -125,7 +148,10 @@ export async function serve(port: number) {
       @Param('code') id: string,
       @Body() body: unknown,
     ) {
-      return db.execute((await who(r, res)).uid, { ...cmd.parse(body), code: code.parse(id) })
+      const { uid } = await who(r, res)
+      return db.execute(uid, { ...cmd.parse(body), code: code.parse(id) }, async () => {
+        ensure((await who(r, res)).uid === uid, '请重新登录', 401)
+      })
     }
   }
   @Module({ controllers: [Rooms] })
@@ -160,6 +186,17 @@ export async function serve(port: number) {
   io.on('connection', (socket) => {
     const uid = socket.data.uid as string
     socket.join(uid)
+    const active = code.safeParse(socket.handshake.auth?.code)
+    if (active.success) {
+      void db
+        .attach(active.data, uid, socket.id)
+        .then((detach) => {
+          if (!detach) return
+          if (!socket.connected) detach()
+          else socket.once('disconnect', detach)
+        })
+        .catch(() => {})
+    }
     socket.on('watch', async (id: unknown, reply: unknown) => {
       const respond = (ok: boolean) => {
         if (typeof reply === 'function') reply(ok)

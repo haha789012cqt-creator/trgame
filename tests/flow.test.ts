@@ -166,7 +166,7 @@ test('rejects unbounded auto cycles and missing destinations', () => {
   assert.equal(packSchema.safeParse(bad).success, false)
 })
 test('a question at a decision does not choose the fallback path, and stale topics cannot be replayed', () => {
-  const { g, p, doIt, read, run } = play()
+  const { g, p, read, run } = play()
   run()
   const rev = read().flow!.revision
   command(
