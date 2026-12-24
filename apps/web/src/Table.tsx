@@ -4,6 +4,7 @@ import { Badge } from './art';
 import type { Member, Room } from './contract';
 import { Feed } from './Feed';
 import { canReply, FlowDock } from './Flow';
+import { AskTab, JourneyCard, useAsk } from './Journey';
 import { goLibrary } from './nav';
 import { BattleBar, HpBar, nameOf as label, Party } from './party';
 import type { DicePref, RoomProps } from './RoomPage';
@@ -12,8 +13,9 @@ import { Snd } from './sound';
 import { isFlow, storyOf } from './stories';
 import { reducedMotion, useWide, vars } from './ui';
 import type { Reveal } from './useReveal';
+import type { Refusal } from './useRoom';
 
-type Tab = 'card' | 'clue' | 'chat';
+type Tab = 'card' | 'clue' | 'chat' | 'ask';
 
 /* ---------- 左栏：场景、公共时钟、成员 ---------- */
 function LeftPane({ room }: { room: Room }) {
@@ -23,11 +25,11 @@ function LeftPane({ room }: { room: Room }) {
   const status = (m: Member) => (!m.online ? '离线' : flow ? (flow.heldBy.includes(m.id) ? '举手' : '') : room.spectator || room.phase !== 'play' || m.submitted === undefined ? '' : m.submitted ? '已交' : '未交');
   return (
     <aside className="tl">
-      <div className="location"><small>{room.ai?'AI 主持':'剧本主持'} · {s.genre}</small><strong>{room.scene}</strong></div>
+      <div className="location"><small>{room.journey?.chapter || `${room.ai ? 'AI 主持' : '剧本主持'} · ${s.genre}`}</small><strong>{room.scene}</strong></div>
       {flowing ? (
         <>
           <div className="clk now"><b>{room.scene}</b></div>
-          {motive && mine && <div className="motive"><b>{label(mine)}</b><p>{motive.desc}</p></div>}
+          {room.journey ? room.journey.goal && <div className="motive"><b>眼下的目标</b><p>{room.journey.goal}</p></div> : motive && mine && <div className="motive"><b>{label(mine)}</b><p>{motive.desc}</p></div>}
         </>
       ) : (
         <div className="clk">
@@ -87,7 +89,7 @@ function CardTab({ room, fast, setFast }: { room: Room } & DicePref) {
 
 function ClueTab({ room, busy, command }: RoomProps) {
   const others = room.members.filter(m => m.id !== room.me);
-  if (!room.clues.length) return <p className="empty">还没有线索。查设备、读记录、问人，都可能有收获。</p>;
+  if (!room.clues.length) return <p className="empty">还没有线索。{room.journey ? '多看、多问，都可能有收获。' : '查设备、读记录、问人，都可能有收获。'}</p>;
   const share = (clue: string, to: string) => void command('share', { clue, to }).then(ok => { if (ok) Snd.tap(); });
   return (
     <>
@@ -221,18 +223,19 @@ function Dock({ room, busy, command, telling, reveal, onRecap, draft, setDraft, 
 /** 离底部这么近就算读到了末尾 */
 const NEAR = 60;
 
-export function Table({ room: latest, busy, command, reveal, onRecap, fast, setFast }: RoomProps & DicePref & { reveal: Reveal; onRecap: () => void }) {
+export function Table({ room: latest, busy, command, reveal, onRecap, fast, setFast, refusal, forgive }: RoomProps & DicePref & { reveal: Reveal; onRecap: () => void; refusal: Refusal | null; forgive: () => void }) {
   const watching = !!latest.spectator, wide = useWide();
   const [tab, setTab] = useState<Tab>('card');
   const [pane, setPane] = useState<'feed' | 'info'>('feed');
   const [chatDraft, setChatDraft] = useState({ text: '', to: '' });
+  const asks = useAsk(latest.code);
 
   /* 剧情和骰子还没放完时，血量、背包、战况停在上一刻，免得先剧透结果 */
   const [calm, setCalm] = useState(latest);
   if (!reveal.current && calm !== latest) setCalm(latest);
   const past = reveal.current ? calm : latest;
   const room: Room = past === latest ? latest : {
-    ...latest, battle: past.battle, hp: past.hp, maxHp: past.maxHp, inventory: past.inventory, growth: past.growth,
+    ...latest, scene:past.scene, clock:past.clock, battle: past.battle, hp: past.hp, maxHp: past.maxHp, inventory: past.inventory, growth: past.growth, journey: past.journey,
     members: latest.members.map(m => { const old = past.members.find(x => x.id === m.id); return old ? { ...m, hp: old.hp, maxHp: old.maxHp } : m; }),
   };
   const solo = room.capacity === 1 || room.members.length === 1;
@@ -346,6 +349,11 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
 
   const tabs: [Tab, string][] = [['card', '角色'], ['clue', `线索 ${room.clues.length}`]];
   if (!solo) tabs.push(['chat', '聊天']);
+  /* 问主持只给入座的人，开局后随时能用，不碰行动区 */
+  const canAsk = !!latest.journey && !watching && latest.phase === 'play';
+  if (canAsk) tabs.push(['ask', '问主持']);
+  if (tab === 'ask' && !canAsk) setTab('card');
+  const openAsk = (text: string) => { if (text) asks.setText(text); setTab('ask'); setPane('info'); };
   return (
     <div className={`tb ${watching ? 'watch' : ''}`} data-pane={pane}>
       <LeftPane room={room} />
@@ -363,6 +371,7 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
             draft={draft} setDraft={d => setAction({ turn, draft: d })}
             slim={!wide} open={openTurn === turn} setOpen={o => setOpenTurn(o ? turn : '')}
             lines={lines} target={aimed} setTarget={setTarget} onSaid={said}
+            refusal={refusal} forgive={forgive} onAsk={canAsk ? openAsk : undefined}
             onSkip={latest.feed.length - reveal.visible.length > 1 ? reveal.skipAll : undefined}
           />
         ) : (
@@ -376,16 +385,18 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
       <aside className="tr">
         {watching ? <><h2>角色</h2><Party room={room} /></> : (
           <>
-            <div className="tabs" role="tablist">{tabs.map(([k, t]) => <button type="button" role="tab" key={k} aria-selected={tab === k} className={k === 'chat' && unread ? 'new' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
-            {tab === 'card' && <CardTab room={room} fast={fast} setFast={setFast} />}
+            <div className={`tabs ${tabs.length > 3 ? 'many' : ''}`} role="tablist">{tabs.map(([k, t]) => <button type="button" role="tab" key={k} aria-selected={tab === k} className={k === 'chat' && unread ? 'new' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
+            {tab === 'card' && (room.journey ? <JourneyCard room={room} fast={fast} setFast={setFast} /> : <CardTab room={room} fast={fast} setFast={setFast} />)}
             {tab === 'clue' && <ClueTab {...props} />}
+            {tab === 'ask' && canAsk && <AskTab desk={asks} />}
             {tab === 'chat' && <ChatTab {...props} draft={chatDraft} setDraft={setChatDraft} />}
           </>
         )}
       </aside>
       <nav className="tn" aria-label="切换面板">
         <button type="button" aria-pressed={pane === 'feed'} onClick={() => setPane('feed')}>剧情</button>
-        <button type="button" aria-pressed={pane === 'info'} className={unread ? 'new' : ''} onClick={() => setPane('info')}>{watching ? '角色' : solo ? '资料' : '资料与聊天'}</button>
+        <button type="button" aria-pressed={pane === 'info' && tab !== 'ask'} className={unread ? 'new' : ''} onClick={() => { if (tab === 'ask') setTab('card'); setPane('info'); }}>{watching ? '角色' : solo ? '资料' : '资料与聊天'}</button>
+        {canAsk && <button type="button" aria-pressed={pane === 'info' && tab === 'ask'} onClick={() => openAsk('')}>问主持</button>}
       </nav>
     </div>
   );

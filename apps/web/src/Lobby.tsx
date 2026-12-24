@@ -28,7 +28,7 @@ async function copyText(text: string) {
   return ok;
 }
 
-function Invite({ code }: { code: string }) {
+export function Invite({ code }: { code: string }) {
   const [state, setState] = useState<'idle' | 'ok' | 'manual'>('idle');
   const link = `${location.origin}${location.pathname}#/room/${code}`;
   useEffect(() => {
@@ -45,7 +45,7 @@ function Invite({ code }: { code: string }) {
   );
 }
 
-function Chat({ room, busy, command }: RoomProps) {
+export function Chat({ room, busy, command }: RoomProps) {
   const [text, setText] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [room.chat.length]);
@@ -69,7 +69,7 @@ function Chat({ room, busy, command }: RoomProps) {
 }
 
 /** 开局人数以服务器给的下限为准，没给时按坐满算 */
-const minOf = (room: RoomProps['room']) => Math.min(room.capacity, Math.max(1, room.minPlayers ?? room.capacity));
+export const minOf = (room: RoomProps['room']) => Math.min(room.capacity, Math.max(1, room.minPlayers ?? room.capacity));
 const rangeOf = (room: RoomProps['room']) => (minOf(room) === room.capacity ? `需要 ${room.capacity} 人` : `${minOf(room)}～${room.capacity} 人都能开局`);
 
 /** 满员未开局时的观战页：只有等候信息和成员 */
@@ -94,11 +94,11 @@ export function WaitingRoom({ room }: { room: RoomProps['room'] }) {
   );
 }
 
-function Members({ room }: { room: RoomProps['room'] }) {
+export function Members({ room }: { room: RoomProps['room'] }) {
   const line = (m: Member) => {
     if (!m.online) return '离线';
     if (m.ready) return m.name || room.seats.find(s => s.id === m.seat)?.job || '';
-    return '正在选席位';
+    return room.journey ? '正在挑侠客' : '正在选席位';
   };
   return (
     <>

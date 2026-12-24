@@ -5,6 +5,7 @@ import { nameOf } from './party';
 import type { RoomProps } from './RoomPage';
 import { Snd } from './sound';
 import { isHost } from './useReveal';
+import type { Refusal } from './useRoom';
 
 /** 能回应的只有本场公开的叙述和台词。检定、纸条、分隔标题和玩家说的话都不算 */
 export const canReply = (members: Member[], fromId: string) => {
@@ -30,10 +31,13 @@ interface FlowProps extends RoomProps {
   lines: RecordLine[]; target: string; setTarget: (id: string) => void;
   onSaid: () => void;
   onSkip?: () => void;
+  refusal: Refusal | null; forgive: () => void;
+  /** 新本才有：把没被接受的话改成问主持 */
+  onAsk?: (text: string) => void;
 }
 
 /** 连续剧本的底部：平时只有一条安静的举手入口，走到抉择时上面多出问题 */
-export function FlowDock({ room, flow, busy, command, telling, turn, draft, setDraft, slim, open, setOpen, lines, target, setTarget, onSaid, onSkip }: FlowProps) {
+export function FlowDock({ room, flow, busy, command, telling, turn, draft, setDraft, slim, open, setOpen, lines, target, setTarget, onSaid, onSkip, refusal, forgive, onAsk }: FlowProps) {
   const { handId, revision } = flow;
   /* 插话草稿记着写在哪个场景里。换了场景要玩家自己确认，绝不带过去就发 */
   const [words, setWords] = useState({ text: '', revision });
@@ -72,6 +76,11 @@ export function FlowDock({ room, flow, busy, command, telling, turn, draft, setD
     }, 4000);
     return () => window.clearInterval(timer);
   }, [handId]);
+
+  /* 场景换了，上一场留下的拒绝原因也收走；刚收到的那条除外 */
+  const refused = useRef(refusal);
+  useEffect(() => { refused.current = refusal; }, [refusal]);
+  useEffect(() => { if (refused.current && Date.now() - refused.current.at > 5000) forgive(); }, [turn, forgive]);
 
   const write = (text: string) => {
     typed.current = Date.now();
@@ -134,11 +143,12 @@ export function FlowDock({ room, flow, busy, command, telling, turn, draft, setD
         </>
       ) };
     } else if (room.canAct || (blocked && !lead)) {
-      const title = room.privateTurn ? '私下回答' : flow.lead && room.members.length > 1 ? '在等你回答' : room.members.length > 1 ? '说说你的决定' : '你的回答';
-      ask = { cta: draft.text.trim() ? '查看行动，草稿还在' : '查看行动', body: (
+      const fighting = !!room.battle;
+      const title = room.privateTurn ? '私下回答' : fighting ? '该你出招了' : flow.lead && room.members.length > 1 ? '在等你回答' : room.members.length > 1 ? '说说你的决定' : '你的回答';
+      ask = { cta: draft.text.trim() ? '查看行动，草稿还在' : fighting ? '查看行动，该你出招' : '查看行动', body: (
         <>
           {head(title)}
-          <ActionForm key={turn} room={room} busy={busy} command={command} draft={draft} setDraft={setDraft} onSent={() => setOpen(false)} tucked blocked={blocked} />
+          <ActionForm key={turn} room={room} busy={busy} command={command} draft={draft} setDraft={setDraft} onSent={() => setOpen(false)} tucked={!fighting} blocked={blocked} />
           {blocked && others.length > 0 && <p className="sub hush">等{others.join('、')}说完就能提交，写好的内容会留着。</p>}
         </>
       ) };
@@ -161,6 +171,13 @@ export function FlowDock({ room, flow, busy, command, telling, turn, draft, setD
       if (document.activeElement instanceof HTMLTextAreaElement && e.target instanceof Element && e.target.closest('button')) e.preventDefault();
     }} className={`flow ${ask && !editing && room.privateTurn ? 'priv' : ''} ${closed && !editing ? 'duo' : ''}`}>
       <p className="fw-hands" role="status">{others.length > 0 && <span>{others.join('、')}举手了，听听要说什么</span>}</p>
+      {refusal && (
+        <div className="fw-no" role="alert">
+          <p>{refusal.text}</p>
+          {onAsk && <button type="button" className="link" onPointerDown={e => e.preventDefault()} onClick={() => { onAsk((editing ? words.text : draft.text).trim()); if(held) lower(); forgive(); }}>改成问主持</button>}
+          <button type="button" className="link" onPointerDown={e => e.preventDefault()} onClick={forgive}>知道了</button>
+        </div>
+      )}
       {!editing && waitFor}
       {ask && (
         <div className="fw-ask" hidden={editing}>

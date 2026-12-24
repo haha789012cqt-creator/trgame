@@ -1,0 +1,177 @@
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { messageOf } from './api';
+import type { Card, Hero, HeroRules } from './contract';
+import {
+  ATTR, attrLeft, attrMax, checkCard, cleanCard, copyCard, fillAttrs, fillSkills, finalOf, hpOf, LIMITS, qiOf, skillLeft, skillMax, skillsOf, SKILL_CAP, TRAIN_MAX,
+  type Part, type TextField,
+} from './heroRules';
+import { Snd } from './sound';
+import { Modal, reducedMotion, vars } from './ui';
+import { isDirty, type HeroDesk } from './useHeroes';
+
+function Dial({ label, value, min, max, step, typed = false, disabled, onChange }: { label: string; value: number; min: number; max: number; step: number; typed?: boolean; disabled: boolean; onChange: (n: number) => void }) {
+  const set = (n: number) => onChange(Math.max(min, Math.min(max, n)));
+  return (
+    <span className="dial">
+      <button type="button" aria-label={`${label}减 ${step}`} disabled={disabled || value <= min} onClick={() => set(value - step)}>−</button>
+      {typed
+        ? <input value={value} inputMode="numeric" aria-label={`${label}投入`} disabled={disabled} onFocus={e => e.currentTarget.select()} onChange={e => set(Number(e.target.value.replace(/\D/g, '')) || 0)} />
+        : <output aria-label={label}>{value}</output>}
+      <button type="button" aria-label={`${label}加 ${step}`} disabled={disabled || value >= max} onClick={() => set(value + step)}>+</button>
+    </span>
+  );
+}
+
+function Field({ card, field, label, hint, long = false, required = false, disabled, onChange }: { card: Card; field: TextField; label: string; hint: string; long?: boolean; required?: boolean; disabled: boolean; onChange: (c: Card) => void }) {
+  const value = card[field] ?? '', max = LIMITS[field];
+  const props = { value, maxLength: max, placeholder: hint, disabled, autoComplete: 'off' };
+  return (
+    <label className={`fld hx-f ${long ? 'long' : ''}`}>
+      <span>{label}{required && <small>必填</small>}{value.length > max * 0.8 && <small>{value.length}/{max}</small>}</span>
+      {long
+        ? <textarea {...props} rows={field === 'bio' ? 4 : 2} onChange={e => onChange({ ...card, [field]: e.target.value })} />
+        : <input {...props} onChange={e => onChange({ ...card, [field]: e.target.value })} />}
+    </label>
+  );
+}
+
+function Section({ part, title, note, tools, children }: { part: Part; title: string; note: string; tools?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="hx-s" data-part={part}>
+      <div className="hx-h"><div><h3 tabIndex={-1}>{title}</h3><p className="sub">{note}</p></div>{tools}</div>
+      {children}
+    </section>
+  );
+}
+
+function Editor({ rules, card, disabled, onChange }: { rules: HeroRules; card: Card; disabled: boolean; onChange: (c: Card) => void }) {
+  const trained = card.trained ?? [], text = { card, disabled, onChange };
+  const setAttr = (i: number, n: number) => { const c = copyCard(card); c.attr[i] = n; onChange(c); };
+  const setSkill = (k: string, n: number) => { const c = copyCard(card); if (n > 0) c.occ[k] = n; else delete c.occ[k]; onChange(c); };
+  const learn = (k: string) => {
+    Snd.tap();
+    const c = copyCard(card);
+    // 放弃一门专长，投在上面的点数一起退回
+    if (trained.includes(k)) { c.trained = trained.filter(x => x !== k); delete c.occ[k]; } else c.trained = [...trained, k];
+    onChange(c);
+  };
+  return (
+    <>
+      <Section part="who" title="身世" note="写你想成为的人，故事里的人会照着称呼你。">
+        <div className="hx-who">
+          <Field {...text} field="name" label="姓名" hint="江湖上怎么叫你" required />
+          <Field {...text} field="job" label="出身职业" hint="镖师、郎中、说书人……" required />
+          <Field {...text} field="school" label="门派" hint="可以没有" />
+          <Field {...text} field="look" label="外貌" hint="别人第一眼看到什么" long />
+          <Field {...text} field="bond" label="牵挂" hint="放不下的人或事" long />
+          <Field {...text} field="bio" label="来历" hint="从哪里来，为什么上路" long />
+        </div>
+      </Section>
+      <Section part="attr" title="属性" note={`九项合计不超过 ${rules.budget}，最多两项达到 ${ATTR.high}。`}
+        tools={<button type="button" className="btn alt sm" disabled={disabled} onClick={() => onChange(fillAttrs(rules, card))}>补齐余点</button>}>
+        <ul className="hx-attr">
+          {rules.attributes.map((a, i) => {
+            const v = card.attr[i] ?? 0;
+            return <li key={a}><b>{a}</b><i style={vars({ '--v': v / ATTR.max })} /><Dial label={a} value={v} min={ATTR.min} max={attrMax(rules, card, i)} step={ATTR.step} disabled={disabled} onChange={n => setAttr(i, n)} /></li>;
+          })}
+        </ul>
+      </Section>
+      <Section part="art" title="专长与行囊" note={`专长最多两门，也可以不学。已选 ${trained.length}/${TRAIN_MAX}。`}>
+        <div className="hx-arts" role="group" aria-label="专长">
+          {Object.entries(rules.disciplines).map(([k, about]) => {
+            const on = trained.includes(k);
+            return <button type="button" key={k} className="slip" aria-pressed={on} disabled={disabled || (!on && trained.length >= TRAIN_MAX)} onClick={() => learn(k)}><b>{k}</b><span>{about}</span></button>;
+          })}
+        </div>
+        <fieldset className="hx-kits" disabled={disabled}>
+          <legend>随身物品</legend>
+          {Object.entries(rules.kits).map(([k, items]) => (
+            <label key={k}><input type="radio" name="kit" checked={card.kit === k} onChange={() => onChange({ ...card, kit: k })} /><span><b>{k}</b>{items.join('、')}</span></label>
+          ))}
+        </fieldset>
+      </Section>
+      <Section part="skill" title="技能" note={`共 ${rules.skillPoints} 点随意投，初始最高 ${SKILL_CAP}。没学的专长不会出现在这里。`}
+        tools={<div className="row"><button type="button" className="btn alt sm" disabled={disabled} onClick={() => onChange(fillSkills(rules, card))}>自动分配</button><button type="button" className="link" disabled={disabled} onClick={() => onChange({ ...copyCard(card), occ: {} })}>清空投点</button></div>}>
+        <ul className="hx-skill">
+          {skillsOf(rules, card).map(k => {
+            const base = rules.base[k] ?? 0, add = card.occ[k] ?? 0;
+            return (
+              <li key={k} className={trained.includes(k) ? 'art' : ''}>
+                <b>{k}<small>基础 {base}</small></b>
+                <Dial label={k} value={add} min={0} max={skillMax(rules, card, k)} step={5} typed disabled={disabled} onChange={n => setSkill(k, n)} />
+                <output aria-label={`${k}最终`}>{finalOf(rules, card, k)}</output>
+                <i style={vars({ '--b': base / 100, '--v': (base + add) / 100 })} />
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+    </>
+  );
+}
+
+/** 写卡。每次改动都进草稿，关掉页面再回来还在 */
+export function HeroForm({ desk, onSaved, saveText = '收进名册' }: { desk: HeroDesk; onSaved: (h: Hero) => void; saveText?: string }) {
+  const { rules, draft } = desk;
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [error, setError] = useState('');
+  const box = useRef<HTMLFormElement>(null);
+  if (!rules || !draft) return null;
+  const { card } = draft, problems = checkCard(rules, card), attrs = attrLeft(rules, card), points = skillLeft(rules, card);
+  const change = (c: Card) => { setError(''); desk.change(c); };
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const bad = problems[0];
+    if (bad) {
+      setTried(true);
+      const head = box.current?.querySelector<HTMLElement>(`[data-part=${bad.part}] h3`);
+      head?.focus({ preventScroll: true });
+      head?.closest('section')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      return;
+    }
+    setBusy(true); setError('');
+    try { const hero = await desk.submit(cleanCard(rules, card)); Snd.stamp(); onSaved(hero); } catch (err) { setError(messageOf(err)); }
+    setBusy(false);
+  };
+  return (
+    <form className="hx" ref={box} onSubmit={save} noValidate>
+      <div className="hx-top">
+        <h2>{draft.id ? `修改${draft.from.name}` : '写一位新侠客'}</h2>
+        {isDirty(draft) && <button type="button" className="link" disabled={busy} onClick={() => change(copyCard(draft.from))}>恢复到动笔前</button>}
+      </div>
+      <dl className="hx-sum">
+        <div className={attrs < 0 ? 'over' : ''}><dt>属性余点</dt><dd>{attrs}</dd></div>
+        <div className={points < 0 ? 'over' : ''}><dt>技能余点</dt><dd>{points}</dd></div>
+        <div><dt>生命</dt><dd>{hpOf(card)}</dd></div>
+        <div><dt>真气</dt><dd>{qiOf(card)}</dd></div>
+      </dl>
+      <Editor rules={rules} card={card} disabled={busy} onChange={change} />
+      <div className="hx-end">
+        <p role="status" className={error || (tried && problems.length) ? 'err' : 'sub'}>
+          {error || problems[0]?.text || (attrs + points > 0 ? '还有余点，可以留着，也可以直接收进名册。' : '配点已核对。')}
+        </p>
+        <button type="button" className="btn alt" disabled={busy} onClick={desk.close}>{isDirty(draft) ? '先放着' : '返回'}</button>
+        <button className="btn" disabled={busy}>{busy ? '正在保存' : saveText}</button>
+      </div>
+    </form>
+  );
+}
+
+/** 已有没写完的新人，又要新开一张时问一句 */
+export function DraftClash({ desk }: { desk: HeroDesk }) {
+  if (!desk.clash) return null;
+  return (
+    <Modal label="还有没写完的草稿" onClose={desk.cancelClash}>
+      <div className="box">
+        <h2>还有一张没写完的卡</h2>
+        <p>{desk.unfinished?.card.name.trim() || '没起名字的侠客'}还在草稿里。新开一张会替换掉它。</p>
+        <div className="row">
+          <button type="button" className="btn" autoFocus onClick={desk.resume}>接着写草稿</button>
+          <button type="button" className="btn alt" onClick={desk.replace}>换成新的</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

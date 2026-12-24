@@ -1,0 +1,134 @@
+/* 新版：三个主页、侠客名册、建卡、冒险档案、问主持。变量与断点沿用 prototype.css 和 app.css */
+
+/* ===== 主页页签 ===== */
+.halls{display:flex;gap:4px;padding:0 26px;border-bottom:2px solid var(--ink);background:var(--deep)}
+.halls a{padding:12px 20px 10px;text-decoration:none;font-size:16px;font-weight:500;color:var(--ink2);border-bottom:4px solid transparent;margin-bottom:-2px}
+.halls a:hover{color:var(--ink)}
+.halls a[aria-current]{color:var(--ink);font-weight:800;background:var(--paper);border-bottom-color:var(--key)}
+.halls a:focus-visible{outline-offset:-3px}
+.hall{max-width:1180px;margin:0 auto;padding:32px 28px 70px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.hall-head h1{font-size:32px;font-weight:900}
+.hall-said{font-weight:700;color:var(--ok)}.hall-said:empty{display:none}
+.hall-new{border-top:2px solid var(--ink);padding-top:22px;margin-top:14px;display:grid;gap:14px}.hall-new h2{font-size:22px;font-weight:800}
+
+/* ===== 名帖 ===== */
+.seal{display:grid;place-items:center;flex:none;width:56px;height:56px;background:var(--red);color:var(--sheet);font:900 29px/1 var(--sans);font-style:normal;border-radius:3px;box-shadow:inset 0 0 0 2px var(--red),inset 0 0 0 4px var(--sheet)}
+.hero-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
+.hero-card{background:var(--sheet);border:2px solid var(--ink);display:flex;flex-direction:column;min-width:0}
+.hero-card>.row{padding:0 16px 15px;margin-top:auto}.hero-card>.link{align-self:flex-start;padding:4px 16px 14px;color:var(--key);font-weight:700}
+.hero-face{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:start;padding:15px 16px;width:100%;text-align:left}
+button.hero-face{transition:background .15s}button.hero-face:hover{background:var(--deep)}
+.hl{display:grid;gap:3px;min-width:0;font-size:14px;line-height:1.5;color:var(--ink2);overflow-wrap:anywhere}
+.hl>b{font-size:20px;font-weight:900;line-height:1.3;color:var(--ink)}
+.hl-k{display:flex;flex-wrap:wrap;gap:2px 12px}.hl-k em{font-style:normal;color:var(--ink);font-weight:500}
+.hl strong{font-weight:700;color:var(--ink)}
+.hero-bio{padding:0 16px 13px;font:400 16px/1.7 var(--fang);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.hero-card.lost .seal{background:var(--ink2);box-shadow:inset 0 0 0 2px var(--ink2),inset 0 0 0 4px var(--sheet)}.hero-card.lost .hl>b{text-decoration:line-through;text-decoration-thickness:2px}
+.pick .hero-card{height:100%;display:grid}
+.pick .hero-card[aria-pressed=true]{background:var(--spot);color:#211a4d;box-shadow:5px 5px 0 var(--ink)}
+.pick .hero-card[aria-pressed=true] :is(.hl,.hl>b,.hl-k em,.hl strong){color:#211a4d}
+.pick .hero-card[aria-pressed=true] .seal{background:#211a4d;color:#f4f2ec;box-shadow:inset 0 0 0 2px #211a4d,inset 0 0 0 4px #f4f2ec}
+.begin{display:grid;gap:14px}.begin h3{font-size:16px}
+.begin-new{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;border:2px dashed var(--ink2);padding:15px 17px}.begin-new>div{flex:1 1 220px}.begin-new b{font-size:18px}
+
+/* ===== 完整人物卡 ===== */
+.hb{display:grid;gap:20px;overflow-wrap:anywhere}
+.hb header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center}.hb h2{font-size:27px;font-weight:900}.hb h3{font-size:15px;margin-bottom:7px}
+.hb header dl{display:flex;gap:18px;text-align:center}.hb header dd{font:600 34px/1 var(--num)}.hb header dt{font-size:13px;color:var(--ink2)}.hb header dl div{display:flex;flex-direction:column}
+.hb-n{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:0 22px}.hb-n div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);font-size:14.500px}.hb-n dd{font:600 19px/1.5 var(--num)}
+.hb-about{display:grid;gap:8px}.hb-about p{font:400 17px/1.75 var(--fang)}.hb-about b,.jc-about b{font:700 14px/1.6 var(--sans);margin-right:12px}
+.tales{display:grid;gap:7px;border-left:4px solid var(--spot);padding-left:14px}.tales li{font:400 17px/1.7 var(--fang)}
+.hero-sheet{width:min(720px,94vw);max-height:90dvh;display:flex;flex-direction:column;background:var(--sheet);border:2px solid var(--ink)}
+.hs-body{overflow:auto;min-height:0;padding:26px 28px;display:grid;gap:18px}.hs-body:focus-visible{outline-offset:-3px}
+.hs-note{background:var(--deep);padding:9px 13px;font-weight:500}
+.hs-foot{flex:none;display:flex;flex-wrap:wrap;gap:9px;padding:14px 28px 16px;border-top:2px solid var(--ink)}.hs-foot .sub{flex-basis:100%;font-size:13px}
+
+/* ===== 写卡 ===== */
+.hx{display:grid;gap:0;grid-template-columns:minmax(0,1fr)}
+.hx-top{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 18px}.hx-top h2{font-size:27px;font-weight:900;overflow-wrap:anywhere}
+.hx-sum{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--ink);color:var(--paper);margin-top:12px}
+.hx-sum div{display:flex;align-items:baseline;justify-content:center;gap:9px;padding:8px 4px}.hx-sum div+div{border-left:1px solid var(--ink2)}.hx-sum dt{font-size:13px}.hx-sum dd{font:600 27px/1 var(--num)}
+.hx-sum .over{background:var(--red);color:var(--sheet)}
+.hx-s{padding:24px 0 26px;border-bottom:2px solid var(--ink);scroll-margin-top:52px}
+.hx-h{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px 20px;margin-bottom:15px}.hx-h>div:first-child{flex:1 1 220px}.hx-h h3{font-size:20px;font-weight:800;outline-offset:4px}
+.hx-who{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px}
+.hx-f{align-content:start}.hx-f>span{display:flex;gap:9px;align-items:baseline}.hx-f small{font-weight:400;font-size:12.500px;color:var(--ink2)}.hx-f input{width:100%}.hx-f textarea{width:100%;font-weight:400;font-size:16px;line-height:1.6;resize:vertical;min-height:66px}
+.dial{display:inline-grid;grid-template-columns:34px 44px 34px;border:1.5px solid var(--ink2);background:var(--sheet);align-items:stretch;flex:none}
+.dial button{text-align:center;font-weight:700;min-height:34px;padding:0}.dial button:hover:not(:disabled){background:var(--deep)}.dial button:disabled{opacity:.3;cursor:default}
+.dial input,.dial output{border:0;background:none;text-align:center;padding:0;width:100%;font:600 20px/34px var(--num)}.dial :focus-visible{outline-offset:-2px}
+.hx-attr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 28px}
+.hx-attr li{display:grid;grid-template-columns:3em minmax(20px,1fr) auto;gap:12px;align-items:center}.hx-attr i{height:9px;background:linear-gradient(90deg,var(--key) calc(var(--v)*100%),var(--deep) 0)}
+.hx-arts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:10px}.hx-arts .slip{justify-content:flex-start;background:var(--sheet)}.hx-arts .slip b{font-size:17px}.hx-arts .slip span{font-size:14px;line-height:1.55}.hx-arts .slip:disabled:not([aria-pressed=true]){opacity:.5}
+.hx-arts .slip[aria-pressed=true]{background:var(--spot)}
+.hx-kits,.export fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:9px}.hx-kits{margin-top:20px;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))}.hx-kits legend{font-weight:700;margin-bottom:8px}
+.hx-kits label,.export label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px;align-items:start;border:1.5px solid var(--ink2);padding:10px 13px;cursor:pointer;background:var(--sheet);overflow-wrap:anywhere;font-size:14.500px;line-height:1.55}
+.hx-kits label b,.export label b{display:block;font-size:16px}.hx-kits input,.export input{width:18px;height:18px;margin:4px 0 0;accent-color:var(--key)}
+:is(.hx-kits,.export) label:has(:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}:is(.hx-kits,.export) label:has(:focus-visible){outline:3px solid var(--key);outline-offset:2px}
+.hx-skill{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 38px}
+.hx-skill li{display:grid;grid-template-columns:minmax(0,1fr) auto 2.1em;gap:3px 14px;align-items:center;padding:7px 0}.hx-skill b{font-weight:500;line-height:1.35;overflow-wrap:anywhere}.hx-skill .art b{font-weight:800}.hx-skill small{display:block;font-weight:400;font-size:12.500px;color:var(--ink2)}
+.hx-skill li>output{font:600 26px/1 var(--num);text-align:right}
+.hx-skill i{grid-column:1/-1;height:6px;background:linear-gradient(90deg,var(--ink2) calc(var(--b)*100%),var(--key) 0 calc(var(--v)*100%),var(--deep) 0)}
+.hx-end{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;background:var(--paper);padding:14px 0 calc(14px + env(safe-area-inset-bottom))}.hx-end p{flex:1 1 220px;overflow-wrap:anywhere}
+
+/* ===== 开局前挑人 ===== */
+.journey-pick{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);margin-top:16px}.add-hero{justify-self:start}.picked{border-top:2px solid var(--ink);padding-top:22px;margin-top:6px}
+.journey-pick .hx-sum{top:-24px}.journey-pick .hx-s{scroll-margin-top:28px}.journey-pick .hx-end{position:static;padding-bottom:0}
+.journey-pick .hx-who,.journey-pick .hx-attr{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+
+/* ===== 游戏桌：侠客页 ===== */
+.tabs.many{gap:14px}
+.jc-top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:13px;align-items:center}.jc-top b{display:block;font-size:21px;font-weight:900;line-height:1.3;overflow-wrap:anywhere}.jc-top span{font-size:14px;color:var(--ink2);overflow-wrap:anywhere}
+.jc-bars{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:13px}.jc-bars div{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:3px 6px}.jc-bars dt{font-size:14px}.jc-bars dd{font:600 21px/1 var(--num)}.jc-bars .hpbar{grid-column:1/-1}
+.jc-bars .qi .hpbar{background:linear-gradient(90deg,var(--key) calc(var(--r)*100%),transparent 0),var(--sheet)}
+.jc-goal{margin-top:15px;border-left:4px solid var(--spot);padding-left:12px;overflow-wrap:anywhere}
+.jc-moves{display:grid;gap:6px}.jc-moves li{border:1.5px solid var(--ink);padding:6px 11px;font-size:14.500px;overflow-wrap:anywhere}
+.jc-mem{display:grid;gap:7px}.jc-mem li{border-left:3px solid var(--line);padding-left:11px;font-size:14.500px;overflow-wrap:anywhere}
+.jc details{margin-top:8px}.jc-about{margin-top:12px;font-size:14.500px;overflow-wrap:anywhere}
+
+/* ===== 问主持 ===== */
+.ask-hello{display:grid;gap:9px;justify-items:start}.ask-hello .chip{text-align:left}
+.qa{border-bottom:1px solid var(--line);padding:0 0 11px;margin-bottom:11px}.qa p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}.qa .q{font-weight:700;margin-bottom:4px}
+.ask-form{flex:none}.ask-form .btn{flex:none}
+.fw-no{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;border:2px solid var(--red);padding:7px 12px;max-height:30dvh;overflow:auto}.fw-no p{flex:1 1 200px;font-weight:500;color:var(--red);overflow-wrap:anywhere}
+.duo .fw-no{grid-column:1/-1}
+
+/* ===== 复盘里的去向 ===== */
+.fate{border:2px solid var(--ink);background:var(--sheet);padding:13px 16px;display:grid;gap:8px;overflow-wrap:anywhere}.fate h2{font-size:17px}.fate>p{font:400 18px/1.7 var(--fang)}
+
+/* ===== 冒险档案 ===== */
+.arc-find{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:stretch}.arc-find input{flex:1 1 240px;max-width:420px;min-height:42px;font-size:16px}
+.arc li{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:20px;padding:18px 0;border-bottom:1px solid var(--line);align-items:start}.arc li:first-child{border-top:2px solid var(--ink)}
+.arc-pic{aspect-ratio:3/4;border:2px solid var(--ink);overflow:hidden;background:#f4f2ec}.dark .arc-pic{border-color:#0c0920}.arc-pic .generated-cover{padding:6px;border-left-width:3px}.arc-pic .generated-cover small{display:none}.arc-pic .generated-cover strong{font-size:13px}
+.arc-text{display:grid;gap:5px;overflow-wrap:anywhere}.arc-text h2{font-size:20px;font-weight:800}.arc-role{font-weight:700}.arc-role span{font-weight:400;color:var(--ink2);font-size:14px;margin-left:12px}
+.arc-ph{display:inline-block;font-size:13px;line-height:1.5;padding:0 8px;border:1.5px solid var(--ink2);margin-right:10px;color:var(--ink)}.arc-ph.play{background:var(--key);border-color:var(--key);color:var(--keyfg)}
+.arc-end{font-weight:700}.arc-sum{font:400 17px/1.7 var(--fang);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.arc-do{display:grid;gap:9px;justify-items:center}.arc-more{justify-self:center}
+.export label{background:var(--paper)}
+
+@media(max-width:999px){
+  .halls{padding:0;gap:0}.halls a{flex:1;text-align:center;padding:12px 4px 9px;font-size:15px;white-space:nowrap}
+  .hall{padding:20px 16px 50px;gap:15px}.hall-head h1{font-size:26px}
+  .hx-who,.hx-attr{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dial{grid-template-columns:44px 46px 44px}.dial button{min-height:44px}.dial input,.dial output{line-height:44px}.dial input{font-size:20px}
+  .journey-pick .hx-sum{top:0}.journey-pick .hx-s{scroll-margin-top:52px}
+  .hero-card .btn,.begin-new .btn,.hs-foot .btn,.add-hero,.arc-do .btn,.arc-do .link,.arc-more,.export .btn,.export .link,.hx-h .btn,.hx-h .link,.hx-end .btn,.hero-card>.link,.ask-hello .chip,.ask-form .btn,.fw-no .link{min-height:44px}
+  .arc-find .seg button{min-height:42px}
+  .tn button{padding-inline:4px}
+}
+@media(max-width:639px){
+  .hx-who,.hx-attr,.hx-skill{grid-template-columns:minmax(0,1fr)}.hx-skill{gap:2px}
+  .hx-sum div{flex-direction:column;align-items:center;gap:0;padding:5px 2px}.hx-sum dt{font-size:12px}.hx-sum dd{font-size:23px}
+  .hx-end p{flex-basis:100%}.hx-end .btn{flex:1;text-align:center}
+  .hs-body{padding:18px 16px}.hs-foot{padding:12px 16px}.hs-foot .btn{flex:1 1 auto;text-align:center}
+  .hb header{grid-template-columns:auto minmax(0,1fr)}.hb header dl{grid-column:1/-1;justify-content:flex-start}.hb header dl div{flex-direction:row-reverse;align-items:baseline;gap:7px}
+  .arc li{grid-template-columns:62px minmax(0,1fr);gap:8px 14px}.arc-do{grid-column:2;display:flex;align-items:center;gap:16px}
+  .arc-find .seg{width:100%}.arc-find .seg button{flex:1;padding-inline:4px;text-align:center}
+}
+/* 键盘弹出时，把吸顶吸底的条收回去，留地方给输入框 */
+.short .hx:has(textarea:focus,input:focus) :is(.hx-sum,.hx-end){position:static}
+@media(max-width:350px){
+ #top{gap:4px;padding-inline:6px}
+ #top .tbn{padding-inline:3px;font-size:12px}
+ #top #nav{gap:6px}
+ #top .logo{font-size:17px}
+}

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Room } from './contract';
 import { DiceTable } from './dice';
+import { JourneyLobby } from './JourneyLobby';
 import { defaultNick, NICK_MAX } from './Library';
 import { Lobby, WaitingRoom } from './Lobby';
 import { goLibrary, type Page, type Where } from './nav';
@@ -41,9 +42,15 @@ function JoinDialog({ code, homeName, busy, serverError, onJoin }: { code: strin
   );
 }
 
-export function RoomPage({ code, homeName, setWhere, onError }: { code: string; homeName: string; setWhere: (w: Where) => void; onError: (m: string) => void }) {
+export function RoomPage({ code, account, homeName, setWhere, onError }: { code: string; account: string; homeName: string; setWhere: (w: Where) => void; onError: (m: string) => void }) {
   const [joinError, setJoinError] = useState('');
-  const { room, status, quiet, message, offline, busy, command, join, refresh } = useRoom(code, (m, kind) => { if (kind === 'join') setJoinError(m); else onError(m); });
+  // 连续剧本里行动或插话被拒，原因留在输入框旁边，不用一闪而过的提示
+  const inline = useRef(false);
+  const { room, status, quiet, message, offline, busy, refusal, forgive, command, join, refresh } = useRoom(code, (m, kind) => {
+    if (kind === 'join') setJoinError(m); else if (!inline.current || (kind !== 'submit' && kind !== 'intervene')) onError(m);
+  });
+  const flowing = !!room?.flow && room.phase === 'play' && !room.spectator;
+  useEffect(() => { inline.current = flowing; }, [flowing]);
   const [fast, saveFast] = useState(() => readPref('dice') === 'fast');
   const setFast = (on: boolean) => { saveFast(on); writePref('dice', on ? 'fast' : 'full'); };
   const watching = !!room?.spectator;
@@ -81,7 +88,7 @@ export function RoomPage({ code, homeName, setWhere, onError }: { code: string; 
     <>
       {offline && <p className="offline" role="status">连接断开，正在重新连接</p>}
       {watching && <p className="watching" role="note"><b>观战</b>只能看公开的剧情和检定</p>}
-      {page === 'room' ? (watching ? <WaitingRoom room={room} /> : <Lobby {...props} />) : page === 'recap' ? <Recap {...props} onBack={() => setRecap(false)} /> : <Table {...props} reveal={reveal} fast={fast} setFast={setFast} onRecap={() => setRecap(true)} />}
+      {page === 'room' ? (watching ? <WaitingRoom room={room} /> : room.journey ? <JourneyLobby {...props} account={account} /> : <Lobby {...props} />) : page === 'recap' ? <Recap {...props} onBack={() => setRecap(false)} /> : <Table {...props} reveal={reveal} fast={fast} setFast={setFast} onRecap={() => setRecap(true)} refusal={refusal} forgive={forgive} />}
       {page === 'table' && reveal.myRoll?.roll && <DiceTable key={reveal.currentKey} roll={reveal.myRoll.roll} who={me?.name || me?.nick || '你'} onDone={reveal.next} onFast={() => setFast(true)} />}
     </>
   );

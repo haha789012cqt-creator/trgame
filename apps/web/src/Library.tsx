@@ -10,8 +10,6 @@ import { Modal, vars } from './ui';
 
 export const NICK_MAX = 12;
 export const defaultNick = (homeName: string) => (homeName || readPref('nick') || '').slice(0, NICK_MAX);
-const PHASES: Record<string, string> = { lobby: '等人入座', play: '进行中', end: '已经结束' };
-const phaseText = (r: Home['rooms'][number]) => [PHASES[r.phase], r.phase === 'play' && !isFlow(r.story) ? r.clock : ''].filter(Boolean).join('，');
 
 const FlowTag = ({ story }: { story: Story }) => (isFlow(story) ? <span className="flow-tag">{FLOW_TAG}</span> : null);
 
@@ -89,16 +87,16 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
   const featured = ids[0];
   if (!featured) return <div className="void"><p>{error || '暂无可开的剧本'}</p>{error && <button type="button" className="btn" onClick={onRetry}>重新连接</button>}</div>;
   const lead = storyOf(featured), others = ids.slice(1);
-  const last = rooms.find(r => r.phase !== 'end') ?? rooms[0];
-  const rest = rooms.filter(r => r !== last);
+  // 只留最近一局的入口，其余的去冒险档案里找
+  const last = rooms.find(r => r.phase === 'play') ?? rooms.find(r => r.phase === 'lobby');
   const turnTo = (id: Story) => { Snd.tap(); setOpen(id); };
   return (
     <div className="lib">
       {error && <p className="err lib-err" role="alert">{error} <button type="button" className="link" onClick={onRetry}>重新连接</button></p>}
       {last && (
         <section className="resume">
-          <div><h2>{last.phase === 'end' ? '上次的结局' : '接着上次的地方'}</h2><p>《{last.title || storyOf(last.story).title}》<span className="sub">房间 {last.code}，{phaseText(last)}</span></p></div>
-          <button type="button" className="btn" onClick={() => goRoom(last.code)}>{last.phase === 'end' ? '看复盘' : last.phase === 'lobby' ? '回到房间' : '回到桌边'}</button>
+          <div><h2>{last.phase === 'play' ? '接着上次的地方' : '还在等人入座'}</h2><p>《{last.title || storyOf(last.story).title}》</p></div>
+          <button type="button" className="btn" onClick={() => goRoom(last.code)}>{last.phase === 'play' ? '接着玩' : '回到房间'}</button>
         </section>
       )}
       {/* 目录第一本单独摆出来，下面的书架不再重复它的封面 */}
@@ -113,14 +111,6 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
         </div>
       </section>
       <JoinForm />
-      {rest.length > 0 && (
-        <section className="more">
-          <h2>其他房间</h2>
-          <ul>{rest.map(r => (
-            <li key={r.code}><button type="button" onClick={() => goRoom(r.code)}><b>{r.title || storyOf(r.story).title}</b><span>{phaseText(r)}</span><i>{r.code}</i></button></li>
-          ))}</ul>
-        </section>
-      )}
       {others.length > 0 && (
         <section className="shelf">
           <div className="shead"><h2>书架上还有</h2><span className="sub">{home?.ai ? "AI 主持" : "剧本主持"} · 共 {ids.length} 本</span></div>

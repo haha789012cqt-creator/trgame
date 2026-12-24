@@ -19,6 +19,10 @@ interface State {
 const START: State = { status: 'loading', room: null, seq: 0, quiet: new Set(), message: '', offline: false };
 const POLL_MS = 10_000;
 
+/** 行动或插话被拒的原因，说清楚之前一直留着 */
+export interface Refusal { text: string; at: number }
+const SPEAKING = new Set(['submit', 'intervene']);
+
 export type Command = (type: string, fields?: Record<string, unknown>) => Promise<boolean>;
 
 export function useRoom(code: string, onError: (message: string, kind: string) => void) {
@@ -26,6 +30,8 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
   useEffect(() => { report.current = onError; });
   const [state, setState] = useState<State>(START);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const forgive = useCallback(() => setRefusal(null), []);
   const seq = useRef(0);
   const alive = useRef(true);
   const loading = useRef(false);
@@ -115,13 +121,18 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
     if (running.current.has(key)) return false;
     running.current.add(key);
     setBusy(new Set(running.current));
+    if (SPEAKING.has(key)) setRefusal(null);
     try {
       await work();
       return true;
     } catch (e) {
       // 登录失效由 App 统一接管；加入时恰好满员，重取一次就会变成观战
       // 续举手是后台动作，失败不弹提示，重取一次就知道手还在不在
-      if (alive.current && !(e instanceof ApiError && e.status === 401)) { if (key !== 'renewHand') report.current(messageOf(e), key); void refresh(); }
+      if (alive.current && !(e instanceof ApiError && e.status === 401)) {
+        if (SPEAKING.has(key)) setRefusal({ text: messageOf(e), at: Date.now() });
+        if (key !== 'renewHand') report.current(messageOf(e), key);
+        void refresh();
+      }
       return false;
     } finally {
       running.current.delete(key);
@@ -146,5 +157,5 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
     accept(await post<Room>('/join', { code, nick }), from, true);
   }), [accept, code, run]);
 
-  return { ...state, busy, command, join, refresh };
+  return { ...state, busy, refusal, forgive, command, join, refresh };
 }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, logout, messageOf, onAuthLost } from './api';
 import type { Home } from './contract';
+import { Archive } from './Archive';
+import { Heroes } from './Heroes';
 import { Library } from './Library';
 import { Login } from './Login';
-import { roomFromHash, type Where } from './nav';
+import { hallFromHash, HALLS, roomFromHash, type Where } from './nav';
 import { readPref, writePref } from './prefs';
 import { RoomPage } from './RoomPage';
 import { Snd } from './sound';
@@ -38,6 +40,7 @@ function LogoutDialog({ onClose }: { onClose: () => void }) {
 
 export function App() {
   const [code, setCode] = useState(roomFromHash);
+  const [hall, setHall] = useState(hallFromHash);
   const [where, setWhere] = useState<Where>({ page: 'library' });
   const [home, setHome] = useState<Home | null>(null);
   const [homeError, setHomeError] = useState('');
@@ -67,7 +70,7 @@ export function App() {
   const showError = useCallback((text: string) => setToast({ id: ++toastId.current, text }), []);
 
   useEffect(() => {
-    const change = () => { setCode(roomFromHash()); setToast(null); window.scrollTo(0, 0); };
+    const change = () => { setCode(roomFromHash()); setHall(hallFromHash()); setToast(null); window.scrollTo(0, 0); };
     const wake = () => Snd.init();
     const accountChanged = (e: StorageEvent) => {
       if (e.key === 'trgame:signed-out') location.reload();
@@ -126,7 +129,10 @@ export function App() {
   // 退出后不在标题和顶栏留下上一局的名字
   useEffect(() => { if (guest) setWhere({ page: 'library' }); }, [guest]);
   const title = where.story ? storyOf(where.story).title : '';
-  useEffect(() => { document.title = title ? `${title} · TR Game` : 'TR Game'; }, [title]);
+  const tabTitle = title || (!guest && !code && hall !== 'library' ? HALLS.find(([k]) => k === hall)?.[2] ?? '' : '');
+  useEffect(() => { document.title = tabTitle ? `${tabTitle} · TR Game` : 'TR Game'; }, [tabTitle]);
+  // 名字可能重复或改过，认账号只看 accountKey。换了账号，下面每个页面都整页重来
+  const account = home ? home.accountKey ?? home.name : '';
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 6000);
@@ -139,7 +145,7 @@ export function App() {
         <a href="#/" className="logo">TR Game</a>
         <nav id="nav" aria-label="主导航">
           <a href="/">主站</a>
-          {!guest && <a href="#/" aria-current={code ? undefined : 'page'}>剧本库</a>}
+          {!guest && code && <a href="#/">剧本库</a>}
         </nav>
         {!guest && title && where.code && <div id="where">{title}<span>房间 {where.code}{where.watching && '，观战'}</span></div>}
         <div className="grow" />
@@ -147,12 +153,16 @@ export function App() {
         <button type="button" className="tbn" onClick={() => { Snd.set(!sound); setSound(!sound); }}>{sound ? '声音开' : '声音关'}</button>
         {signedIn && home && <><span className="me-name">{home.name}</span><button type="button" className="tbn" onClick={() => setLeaving(true)}>退出</button></>}
       </header>
+      {!guest && home && !code && (
+        <nav className="halls" aria-label="我的冒险">{HALLS.map(([k, href, t]) => <a key={k} href={href} aria-current={hall === k ? 'page' : undefined}>{t}</a>)}</nav>
+      )}
       <main id="main">
         {guest ? <Login code={code} expired={expired} />
           : !home ? <div className="void"><p>{homeError || '正在打开书架…'}</p>{homeError && <button type="button" className="btn" onClick={() => void loadHome()}>重新连接</button>}</div>
-          // 换了账号也要整页重来，不沿用上一个人的视角
-          : code ? <RoomPage key={`${home.name}:${code}`} code={code} homeName={home.name} setWhere={setWhere} onError={showError} />
-          : <Library home={home} error={homeError} onRetry={() => void loadHome()} />}
+          : code ? <RoomPage key={`${account}:${code}`} code={code} account={account} homeName={home.name} setWhere={setWhere} onError={showError} />
+          : hall === 'heroes' ? <Heroes key={`heroes:${account}`} account={account} />
+          : hall === 'archive' ? <Archive key={`archive:${account}`} />
+          : <Library key={`library:${account}`} home={home} error={homeError} onRetry={() => void loadHome()} />}
       </main>
       {leaving && <LogoutDialog onClose={() => setLeaving(false)} />}
       {toast && <div className="toast" role="alert" key={toast.id}><span>{toast.text}</span><button type="button" onClick={() => setToast(null)}>知道了</button></div>}

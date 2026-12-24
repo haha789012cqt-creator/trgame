@@ -3,7 +3,8 @@ import type { Home, Story, StoryInfo } from './contract'
 // This is populated only with the server's public catalogue. Never import private packs into Vite.
 export const STORIES: Home['catalog'] = Object.create(null);
 export function loadCatalog(home: Home) {
-  Object.assign(STORIES, home.catalog);
+  // archived 只给存档认名字和封面用，能不能开新局只看 home.catalog
+  Object.assign(STORIES, home.archived, home.catalog);
   return home;
 }
 

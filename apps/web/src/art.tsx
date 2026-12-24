@@ -86,10 +86,75 @@ function PierCover({ dot, c }: { dot: string; c: string }) {
   );
 }
 
+/* 《尸城破晓》：木刻的城门压着满月，斗笠行者背对着我们，尸影从门洞和右侧围上来 */
+function CityCover({ dot, c }: { dot: string; c: string }) {
+  const bricks = [268, 284, 300, 316, 332];
+  const knife = { fill: 'none', stroke: PAPER, strokeWidth: 2.4, strokeLinecap: 'round' } as const;
+  return (
+    <>
+      <path d="M0 0h300v400H0z" fill={INK} />
+      {/* 满月，墨版和专色版错开几像素。月晕用刻刀排线 */}
+      <circle cx="146" cy="104" r="84" fill={PAPER} />
+      <circle cx="151" cy="109" r="84" fill={c} />
+      <g {...knife}><circle cx="150" cy="107" r="98" strokeDasharray="22 9 7 11" /><circle cx="150" cy="107" r="110" strokeDasharray="9 15 28 12" strokeWidth="2" /><circle cx="150" cy="107" r="123" strokeDasharray="5 21 14 17" strokeWidth="1.600" /></g>
+      <g stroke={INK} strokeWidth="3" strokeLinecap="round" fill="none"><path d="M96 74q12-10 24-6M104 86q8-6 18-4M182 60q12 4 17 15M190 78q5 5 5 13M128 48q8-3 15 0" /></g>
+      {/* 横云 */}
+      <path d="M-8 92h74q10 0 10 6t-10 6H-8zM206 122h60q9 0 9 5t-9 5h42v10h-86q-8 0-8-5t8-5h-16q-8 0-8-5t8-5zM34 134h70q8 0 8 4t-8 4H34q-8 0-8-4t8-4z" fill={INK} stroke={PAPER} strokeWidth="2.400" />
+      {/* 城楼上层 */}
+      <path d="M145 90h10v16h-10z" fill={INK} />
+      <path d="M78 146q34-6 50-40h44q16 34 50 40l8-9-3 21H73l-3-21z" fill={INK} stroke={PAPER} strokeWidth="3" strokeLinejoin="round" />
+      <path d="M134 112l-24 38M144 112l-10 38M156 112l10 38M166 112l24 38" {...knife} />
+      <path d="M100 158h100v22H100z" fill={INK} stroke={PAPER} strokeWidth="3" />
+      {[108, 126, 144, 162, 180].map(x => <path key={x} d={`M${x} 163h12v12h-12z`} fill={c} />)}
+      {/* 城楼下层 */}
+      <path d="M48 212q40-6 58-34h88q18 28 58 34l9-10-4 23H43l-4-23z" fill={INK} stroke={PAPER} strokeWidth="3" strokeLinejoin="round" />
+      <path d="M112 184l-34 34M126 184l-20 34M142 184l-6 34M158 184l6 34M174 184l20 34M188 184l34 34" {...knife} />
+      <path d="M70 225h160v24H70z" fill={INK} stroke={PAPER} strokeWidth="3" />
+      {[80, 105, 180, 205].map(x => <path key={x} d={`M${x} 230h15v15h-15z`} fill={c} />)}
+      <path d="M129 228h42v17h-42z" fill={PAPER} stroke={INK} strokeWidth="2" /><path d="M137 233v7M146 233v7M155 233v7M163 233v7" stroke={INK} strokeWidth="3" />
+      {/* 城墙：垛口、砖缝，右半压一层网点作背光 */}
+      <path d="M-4 352V246h16v-12h20v12h16v-12h20v12h164v-12h20v12h16v-12h20v12h16v106z" fill={PAPER} stroke={INK} strokeWidth="4" />
+      <path d="M196 250h104v100H196z" fill={dot} />
+      <g stroke={INK} strokeWidth="2">{bricks.map((y, i) => <g key={y}><path d={`M0 ${y}h100M200 ${y}h100`} />{[0, 1, 2, 3].map(n => <path key={n} d={`M${12 + n * 27 + (i % 2) * 13} ${y - 16}v16M${208 + n * 27 + (i % 2) * 13} ${y - 16}v16`} />)}</g>)}</g>
+      {/* 门洞里是火光，尸影拥在门口 */}
+      <path d="M96 354v-46q0-52 54-52t54 52v46z" fill={INK} />
+      <path d="M107 354v-45q0-42 43-42t43 42v45z" fill={c} />
+      <g fill={INK} stroke={INK} strokeLinecap="round">
+        <path d="M118 354l3-36q9-6 18 0l3 36zM156 354l2-32q9-6 17 0l4 32z" stroke="none" />
+        <circle cx="128" cy="306" r="8" stroke="none" /><circle cx="168" cy="311" r="7.500" stroke="none" />
+        <path d="M122 322l-14 5M137 322l14-7M159 326l-13 4M174 325l13-6" strokeWidth="5" fill="none" />
+        <path d="M121 299l-4-6M127 297v-7M134 299l4-5M163 303l-4-5M170 302l3-6" strokeWidth="2.500" fill="none" />
+      </g>
+      {/* 出城的路 */}
+      <path d="M-4 350h308v54H-4z" fill={INK} />
+      <path d="M108 352h84l62 52H34z" fill={PAPER} /><path d="M108 352h84l62 52H34z" fill={dot} />
+      <path d="M8 364h54M-4 380h40M214 360h70M250 376h54M14 393h22" {...knife} />
+      {/* 斗笠行者：背影，剑斜背，红巾被风扯起 */}
+      <path d="M34 364L142 288" stroke={PAPER} strokeWidth="12" strokeLinecap="round" /><path d="M34 364L142 288" stroke={INK} strokeWidth="6" strokeLinecap="round" />
+      <path d="M124 290l12 17" stroke={PAPER} strokeWidth="7" strokeLinecap="round" />
+      <path d="M72 372l-6 34h15l6-30zM98 374l5 32h15l-7-36z" fill={INK} stroke={PAPER} strokeWidth="3" />
+      <path d="M66 280q24 10 50 0 8 40 24 92l-15-7-7 15-16-9-12 14-13-13-15 10-3-16-14 5q17-48 21-91z" fill={INK} stroke={PAPER} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M74 300q-3 34-12 62M88 302q0 36-3 66M104 300q4 34 12 60" {...knife} />
+      <path d="M68 280q24 12 48 0l3 13q-27 12-54 0z" fill={c} stroke={PAPER} strokeWidth="2.500" />
+      <path d="M114 284q22-14 38 0 12 9 26 0-10 18-28 12-16-7-34 1z" fill={c} stroke={PAPER} strokeWidth="2.500" strokeLinejoin="round" />
+      <path d="M91 226l57 47q-57 24-114 0z" fill={PAPER} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+      <path d="M91 230L52 274M91 230l-19 49M91 230v52M91 230l19 49M91 230l39 44" stroke={INK} strokeWidth="2.200" /><path d="M70 252q21 9 42 0" fill="none" stroke={c} strokeWidth="5" />
+      {/* 近处的尸影，伸手去抓 */}
+      <path d="M246 406l-14-86q20-20 46-10l30 14v82z" fill={INK} stroke={PAPER} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M242 326l-54 8M246 346l-46 16" stroke={PAPER} strokeWidth="17" strokeLinecap="round" /><path d="M244 326l-55 8M248 346l-47 16" stroke={INK} strokeWidth="10" strokeLinecap="round" />
+      <path d="M188 330l-12-5M187 335l-13 2M190 340l-10 6M200 357l-11-1M200 363l-11 5M204 368l-6 8" stroke={PAPER} strokeWidth="3" strokeLinecap="round" />
+      <path d="M238 294q-4-26 19-29 25-2 26 24 0 20-15 27-23 4-30-22z" fill={INK} stroke={PAPER} strokeWidth="4" />
+      <path d="M244 270l-7-12M254 265l-2-14M265 265l5-13M275 271l10-9" stroke={PAPER} strokeWidth="3" strokeLinecap="round" />
+      <path d="M244 289l10 2M260 291l9-3" stroke={c} strokeWidth="5" strokeLinecap="round" /><path d="M247 304q8-5 17-1" {...knife} />
+      <path d="M262 324l-5 24M274 326l1 34M286 332l4 26M256 366l8 26M280 374l3 22" {...knife} />
+    </>
+  );
+}
+
 export function Cover({ story }: { story: Story }) {
   const id = useSvgId('h');
   const info = storyOf(story), c = info.spot;
-  if (story !== 'train' && story !== 'tape' && story !== 'fog' && story !== 'pier') {
+  if (story !== 'train' && story !== 'tape' && story !== 'fog' && story !== 'pier' && story !== 'city') {
     return <span aria-hidden="true" className="generated-cover" style={{backgroundColor:c}}><small>TR Game</small><strong>{info.title}</strong><small>{info.genre}</small></span>
   }
   const dot = `url(#${id})`;
@@ -101,7 +166,7 @@ export function Cover({ story }: { story: Story }) {
         </pattern>
       </defs>
       <rect width="300" height="400" fill={PAPER} />
-      {story === 'fog' ? <FogCover dot={dot} c={c} /> : story === 'pier' ? <PierCover dot={dot} c={c} /> : story === 'train' ? <>
+      {story === 'city' ? <CityCover dot={dot} c={c} /> : story === 'fog' ? <FogCover dot={dot} c={c} /> : story === 'pier' ? <PierCover dot={dot} c={c} /> : story === 'train' ? <>
       <circle cx="154" cy="158" r="112" fill={c}/>
       <path d="M0 0h300v96Q150 20 0 96z" fill={INK}/>
       <path d="M52 330V150q0-66 98-66t98 66v180z" fill={INK}/>
