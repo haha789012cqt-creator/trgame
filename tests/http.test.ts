@@ -11,7 +11,7 @@ test(
   async (t) => {
     assert.ok(process.env.PGDATABASE?.endsWith('_test'))
     const login = await useProvider(t)
-    let server = await serve(0)
+    let server = await serve(0, true)
     t.after(async () => server.close())
     const next = () => randomUUID()
     const cookies: string[] = []
@@ -88,9 +88,7 @@ test(
     t.after(() => {
       socket.close()
     })
-    await new Promise<void>((resolve, reject) =>
-      socket.on('connect', resolve).on('connect_error', reject),
-    )
+    await new Promise<void>((resolve, reject) => socket.on('connect', resolve).on('connect_error', reject))
     const event = new Promise<void>((resolve) => socket.once('changed', resolve))
     const ready = first.seats.map((s) => ({ type: 'ready', seat: s.id, card: s.card }))
     await call(0, action, ready[0])
@@ -118,7 +116,7 @@ test(
     assert.ok(!JSON.stringify(await call(3, path)).includes('悄悄话'))
     socket.close()
     await server.close()
-    server = await serve(0)
+    server = await serve(0, true)
     assert.deepEqual((await call(0, path)).feed, after.feed)
   },
 )
@@ -127,7 +125,7 @@ test(
   { skip: process.env.TR_TEST_DB !== 'yes' },
   async (t) => {
     const login = await useProvider(t)
-    const app = await serve(0)
+    const app = await serve(0, true)
     t.after(() => app.close())
     const res = await fetch(app.url + '/api/rooms/BAD/command', {
       method: 'POST',

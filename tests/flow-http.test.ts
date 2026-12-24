@@ -13,7 +13,7 @@ test(
   async (t) => {
     assert.ok(process.env.PGDATABASE?.endsWith('_test'))
     const cookie = await useProvider(t)
-    let server = await serve(0)
+    let server = await serve(0, true)
     t.after(async () => server.close())
     async function request(path: string, data?: object, id = 0, expected = 200) {
       const res = await fetch(server.url + '/api/' + path, {
@@ -63,7 +63,7 @@ test(
     s.close()
     await server.close()
     await delay(3300)
-    server = await serve(0)
+    server = await serve(0, true)
     const watch = await request(url + '?playback=poll', undefined, 1)
     assert.equal(watch.feed.length, first.feed.length)
     assert.equal(watch.flow?.canRaise, false)

@@ -1,3 +1,16 @@
+import { existsSync } from 'node:fs'
+import { explain } from './speech.js'
+import { heroRules } from '../../../packages/game-core/src/wuxia.js'
+import {
+  bindHero,
+  finishJourney,
+  releaseHero,
+  listHeroes,
+  writeHero,
+  history,
+  exportJourney,
+  type HeroInput,
+} from './archive.js'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join as filepath } from 'node:path'
 import { actors } from '../../../packages/game-core/src/adventure.js'
@@ -26,12 +39,13 @@ import { decide, model, narrate } from './gm.js'
 const digit = () => randomInt(10)
 const charset = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const makeCode = () => Array.from({ length: 6 }, () => charset[randomInt(charset.length)]).join('')
-const packDir = process.env.TR_PACKS || 'scenarios/demo'
+const packDir =
+  process.env.TR_PACKS ||
+  (process.env.TR_TEST_DB !== 'yes' && existsSync('scenarios/private/city.json')
+    ? 'scenarios/private'
+    : 'scenarios/demo')
 const load = (story: Story) =>
-  verifyPack(
-    packSchema.parse(JSON.parse(readFileSync(filepath(packDir, story + '.json'), 'utf8'))),
-    story,
-  )
+  verifyPack(packSchema.parse(JSON.parse(readFileSync(filepath(packDir, story + '.json'), 'utf8'))), story)
 const packs = Object.fromEntries(
   readdirSync(packDir)
     .filter((f) => /^[a-zA-Z][\w-]*\.json$/.test(f))
@@ -41,18 +55,18 @@ const packs = Object.fromEntries(
     }),
 )
 const priority = (id: string) => (id === 'pier' ? 0 : id === 'train' ? 1 : 2)
-const catalog = Object.fromEntries(
+const books = Object.fromEntries(
   Object.values(packs)
     .sort((a, b) => priority(a.story) - priority(b.story) || a.story.localeCompare(b.story))
     .map((p) => {
-      const watch = p.cast === 'watch' || p.cast === 'travellers'
+      const watch = p.cast === 'watch' || p.cast === 'travellers' || p.cast === 'jianghu'
       const multi = watch || (p.cast ?? p.story) === 'train'
       const info = p.info
       return [
         p.story,
         {
           title: p.title,
-          continuous: p.cast === 'travellers',
+          continuous: p.cast === 'travellers' || p.cast === 'jianghu',
           players: multi ? 4 : 1,
           playersLabel: watch ? '1～4 人' : multi ? '四人合作' : '单人',
           genre: info?.genre ?? '短篇',
@@ -65,6 +79,9 @@ const catalog = Object.fromEntries(
       ]
     }),
 )
+const retired = new Set(['train', 'tape', 'fog', 'pier'])
+const catalog = Object.fromEntries(Object.entries(books).filter(([k]) => !retired.has(k)))
+const archived = Object.fromEntries(Object.entries(books).filter(([k]) => retired.has(k)))
 const revision = (story: Story) => hash(JSON.stringify(packs[story]))
 export type Input = Cmd & { requestId: string; code?: string; story?: Story; nick?: string }
 type Db = Pool | PoolClient
@@ -94,13 +111,32 @@ export class Store {
   notify: (uids: string[], code?: string) => void = () => {}
   private jobs = 0
   private closing = false
-  constructor() {
+  constructor(private readonly fixtures = false) {
     this.pool.on('error', () => console.error('数据库空闲连接已断开'))
+  }
+  async heroes(uid: string) {
+    return { heroes: await listHeroes(this.pool, uid), rules: heroRules }
+  }
+  saveHero(uid: string, input: HeroInput) {
+    return this.transaction((db) => writeHero(db, uid, input))
+  }
+  archive(uid: string, filter: { phase?: string; q?: string; cursor?: string }) {
+    return history(this.pool, uid, books, filter)
+  }
+  export(uid: string, code: string, personal: boolean) {
+    return exportJourney(this.pool, uid, code, books, personal)
+  }
+  async ask(code: string, uid: string, text: string) {
+    const g = await lookup(this.pool, code)
+    const m = player(g, uid)
+    ensure(m.seat && g.phase === 'play', '请先入场。', 403)
+    const v = view(g, packs[g.story], uid, false)
+    return { answer: explain(v, text) }
   }
   async home(person: Identity): Promise<Home> {
     if (!person.loggedIn) return { catalog, name: '', loggedIn: false, rooms: [], ai: false }
     const { rows } = await this.pool.query(
-      "SELECT code,story,state->>'phase' AS phase,state->>'elapsed' AS elapsed FROM rooms WHERE roster @> ARRAY[$1]::text[] ORDER BY updated_at DESC LIMIT 24",
+      "SELECT code,story,state->>'phase' AS phase,state->>'elapsed' AS elapsed FROM rooms WHERE roster @> ARRAY[$1]::text[] AND state->>'phase'<>'end' ORDER BY updated_at DESC LIMIT 24",
       [person.uid],
     )
     const rooms = rows
@@ -114,7 +150,7 @@ export class Store {
           phase,
           title: p.title,
           clock:
-            p.cast === 'travellers'
+            p.cast === 'travellers' || p.cast === 'jianghu'
               ? phase === 'end'
                 ? '已完结'
                 : phase === 'lobby'
@@ -127,7 +163,15 @@ export class Store {
                   : '剩余 ' + n * 30 + ' 秒',
         }
       })
-    return { catalog, name: person.name, loggedIn: person.loggedIn, rooms, ai: !!model }
+    return {
+      catalog,
+      archived,
+      accountKey: hash('library:' + person.uid).slice(0, 24),
+      name: person.name,
+      loggedIn: person.loggedIn,
+      rooms,
+      ai: !!model,
+    }
   }
   private playback = new Playback((code, present) => this.tick(code, present))
   async attach(code: string, uid: string, id: string) {
@@ -136,9 +180,9 @@ export class Store {
   private async tick(code: string, present: (g: Game) => boolean) {
     const { game, changed } = await this.transaction(async (db) => {
       const g = await lookup(db, code, true)
-      if (!present(g) || !advance(g, packs[g.story], digit, Date.now()))
-        return { game: g, changed: false }
+      if (!present(g) || !advance(g, packs[g.story], digit, Date.now())) return { game: g, changed: false }
       g.version++
+      await finishJourney(db, g, packs[g.story])
       await db.query('UPDATE rooms SET state=$1, updated_at=now() WHERE code=$2', [g, code])
       return { game: g, changed: true }
     })
@@ -246,9 +290,10 @@ export class Store {
         const started = Date.now()
         let status = 'failed'
         try {
+          const expedition = g.cast === 'jianghu'
           const facts = g.feed
-            .filter((l) => !l.seat && !l.segment && !l.to && l.who !== 'AI 主持')
-            .slice(-7)
+            .filter((l) => (expedition ? !l.roll : !l.seat) && !l.segment && !l.to && l.who !== 'AI 主持')
+            .slice(expedition ? -14 : -7)
             .map((l) => (g.flow && l.who !== '主持' ? l.who + '：' + l.text : l.text))
           const decision = await decide(input.text, choices, model, {
             story: g.story,
@@ -256,10 +301,14 @@ export class Store {
             scene: g.flow?.scene || n.scene || p.scene,
             prompt: speaking ? '' : n.prompt,
             facts,
+            ...(expedition
+              ? { goal: n.goal, memory: g.players.flatMap((x) => x.personal?.memories ?? []).slice(-12) }
+              : {}),
             open: !!g.flow || n.cost > 0,
             continuous: g.flow
               ? {
                   mode: speaking ? 'aside' : 'decision',
+                  questions: topics.filter((t) => t.ask).map((t) => t.id),
                   topics: topics.map((t) => t.id),
                   plans: topics.filter((t) => t.plan).map((t) => t.id),
                   anchor: hand?.anchor
@@ -294,19 +343,30 @@ export class Store {
       let g: Game
       if (type === 'create') {
         const story = action.story!
-        ensure(Object.hasOwn(packs, story), '剧本已下架', 404)
-        g = open(packs[story], makeCode(), uid, action.nick!)
-        await db.query(
-          'INSERT INTO rooms(code,story,roster,state,pack_version) VALUES ($1,$2,$3,$4,$5)',
-          [g.code, story, [uid], g, revision(story)],
+        ensure(
+          Object.hasOwn(catalog, story) || (this.fixtures && Object.hasOwn(packs, story)),
+          '剧本已下架',
+          404,
         )
+        g = open(packs[story], makeCode(), uid, action.nick!)
+        await db.query('INSERT INTO rooms(code,story,roster,state,pack_version) VALUES ($1,$2,$3,$4,$5)', [
+          g.code,
+          story,
+          [uid],
+          g,
+          revision(story),
+        ])
       } else {
         g = await lookup(db, input.code!, true)
         const p = packs[g.story]
         const prior = g.feed.length,
           round = g.round,
           previous = g.players.map((m) => m.uid)
-        const privateBefore = p.nodes[g.node].private
+        const privateBefore = p.nodes[g.node].private,
+          phase = g.phase
+        if (g.cast === 'jianghu' && type === 'ready')
+          Object.assign(action, await bindHero(db, g, uid, input.heroId, input.revision))
+        if (g.cast === 'jianghu' && (type === 'unready' || type === 'leave')) await releaseHero(db, g, uid)
         if (type === 'join') join(g, uid, action.nick!)
         else {
           if (observed !== undefined)
@@ -317,6 +377,7 @@ export class Store {
             )
           command(g, p, uid, action, digit, reaction, Date.now())
         }
+        if (phase !== 'end') await finishJourney(db, g, p)
         g.version++
         const roster = g.players.map((m) => m.uid)
         if (roster.length)
@@ -372,7 +433,8 @@ export class Store {
       phase: data.phase,
       before: input.round,
       after: data.round,
-      settled: type === 'submit' && !data.pending[player(data, uid).seat ?? ''],
+      settled:
+        type === 'submit' && (data.phase === 'end' || data.round !== input.round || data.flow?.due != null),
       durationMs: Date.now() - startedAt,
     })
     this.notify(

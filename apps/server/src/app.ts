@@ -5,6 +5,7 @@ import {
   Module,
   Get,
   Post,
+  Query,
   Req,
   Res,
   Param,
@@ -53,6 +54,8 @@ const cmd = z
       .string()
       .regex(/^[0-9]{1,16}$/)
       .optional(),
+    heroId: z.string().uuid().optional(),
+    revision: z.number().int().positive().optional(),
     handId: z
       .string()
       .regex(/^h[0-9]{1,16}$/)
@@ -84,16 +87,20 @@ class Errors implements ExceptionFilter {
     res.status(503).json({ trace, message: '服务暂时不可用，请稍后重试' })
   }
 }
-export async function serve(port: number) {
-  const db = new Store()
+export async function serve(port: number, legacyFixtures = false) {
+  if (legacyFixtures)
+    ensure(
+      port === 0 && process.env.TR_TEST_DB === 'yes' && process.env.PGDATABASE?.endsWith('_test'),
+      '旧版演练只可在隔离测试库创建',
+    )
+  const db = new Store(legacyFixtures)
   const origin = process.env.PUBLIC_ORIGIN
   ensure(origin || process.env.NODE_ENV !== 'production', '请配置站点来源')
   const same = (value?: string) =>
     !!value && (origin ? origin === value : /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(value))
   const who = async (r: Request, res: Response, publicView = false) => {
     res.setHeader('Cache-Control', 'no-store')
-    if (r.method === 'POST')
-      ensure(same(r.headers.origin) && r.is('application/json'), '请从本站提交', 403)
+    if (r.method === 'POST') ensure(same(r.headers.origin) && r.is('application/json'), '请从本站提交', 403)
     const user = await identity(r.headers.cookie || '')
     ensure(publicView || user.loggedIn, '请先登录后再进入房间', 401)
     return user
@@ -120,6 +127,70 @@ export async function serve(port: number) {
     }
     @Get('home') async home(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
       return db.home(await who(r, res, true))
+    }
+    @Get('heroes') async roster(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
+      return db.heroes((await who(r, res)).uid)
+    }
+    @Post('heroes') @HttpCode(200) async saveHero(
+      @Req() r: Request,
+      @Res({ passthrough: true }) res: Response,
+      @Body() body: unknown,
+    ) {
+      const person = await who(r, res)
+      const data = z
+        .object({
+          requestId: rid,
+          id: z.string().uuid().optional(),
+          revision: z.number().int().positive().optional(),
+          card: z.unknown(),
+        })
+        .strict()
+        .parse(body)
+      return db.saveHero(person.uid, data)
+    }
+    @Get('history') async history(
+      @Req() r: Request,
+      @Res({ passthrough: true }) res: Response,
+      @Query() query: unknown,
+    ) {
+      const person = await who(r, res)
+      const filter = z
+        .object({
+          cursor: z
+            .string()
+            .max(80)
+            .regex(/^[\d .:+-]+\|[A-Z0-9]{6}$/)
+            .optional(),
+          q: z.string().trim().max(80).optional(),
+          phase: z.enum(['play', 'end', 'lobby']).optional(),
+        })
+        .parse(query)
+      return db.archive(person.uid, filter)
+    }
+    @Get('history/:code/export') async book(
+      @Req() r: Request,
+      @Res({ passthrough: true }) res: Response,
+      @Param('code') id: string,
+      @Query('scope') mode?: string,
+    ) {
+      return db.export(
+        (await who(r, res)).uid,
+        code.parse(id),
+        z.enum(['personal', 'public']).default('public').parse(mode) === 'personal',
+      )
+    }
+    @Post('rooms/:code/ask') @HttpCode(200) async consult(
+      @Req() r: Request,
+      @Res({ passthrough: true }) res: Response,
+      @Param('code') id: string,
+      @Body() body: unknown,
+    ) {
+      const person = await who(r, res)
+      return db.ask(
+        code.parse(id),
+        person.uid,
+        z.object({ text: z.string().trim().min(1).max(800) }).parse(body).text,
+      )
     }
     @Get('rooms/:code') async read(
       @Req() r: Request,
