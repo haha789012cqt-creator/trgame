@@ -1,4 +1,4 @@
-import type { Hero, Journey } from '../../contracts/src/index.js'
+import type { Hero, Journey, Fate } from '../../contracts/src/index.js'
 import { heroRules, startingItems } from './wuxia.js'
 import type { Player, Game } from './game.js'
 import type { Option, Pack } from './pack.js'
@@ -14,6 +14,8 @@ export type Personal = {
   gains: Record<string, number>
   outcome?: string
   lost?: boolean
+  death?: boolean
+  fate?: Fate
 }
 export function equip(u: Player, progress: Progress) {
   const maxQi = Math.floor(u.card!.attr[8] / 10)
@@ -28,7 +30,12 @@ export function remember(u: Player, memory?: string) {
   if (memory && u.personal && !u.personal.memories.includes(memory)) u.personal.memories.push(memory)
 }
 export function mark(u: Player, skill: string) {
-  if (u.personal && !heroRules.attributes.includes(skill) && !u.personal.marks.includes(skill))
+  if (
+    u.personal &&
+    !u.card?.custom?.some((c) => c.kind === 'attribute' && c.name === skill) &&
+    !heroRules.attributes.includes(skill) &&
+    !u.personal.marks.includes(skill)
+  )
     u.personal.marks.push(skill)
 }
 export function settleHeroes(g: Game, digit: () => number) {
@@ -37,7 +44,9 @@ export function settleHeroes(g: Game, digit: () => number) {
     const a = u.personal!,
       h = u.progress!
     if (a.outcome) continue
-    const lost = !h.hp || !!g.stranded || !!a.lost
+    const dead = !!g.fatalities || !!a.death
+    const lost = dead || !g.escaped || !h.hp || !!g.stranded || !!a.lost
+    a.fate = dead ? 'dead' : lost ? 'stranded' : 'pending'
     a.lost = lost
     const stats = activeStats(u.card!, g.cast, h.growth)
     const lessons: string[] = []
@@ -52,13 +61,17 @@ export function settleHeroes(g: Game, digit: () => number) {
         lessons.push(k + ' ' + roll + ' / ' + stats[k] + (gain ? '，增长 ' + gain : '，未增长'))
       }
     a.outcome = [
-      lost ? '困在城中，暂不可再出发。' : '平安离开，可带卡再出发。',
+      dead
+        ? '已经身故，生平留存。'
+        : lost
+          ? '困在城中，暂不可再出发。'
+          : '平安活到结尾，等待主持确认是否脱身。',
       a.memories.length ? '还记得' + a.memories.join('，') + '。' : '',
       lessons.length ? '团后研习（骰点 / 原值）' + lessons.join('、') + '。' : '',
     ].join('')
   }
 }
-export function leavingHero(u: Player, p: Pack, g: Game): Hero {
+export function leavingHero(u: Player, p: Pack, g: Game, date: string): Hero {
   const a = u.personal!,
     h = u.progress!,
     prev = u.hero!
@@ -67,7 +80,21 @@ export function leavingHero(u: Player, p: Pack, g: Game): Hero {
     ...prev,
     busyCode: undefined,
     revision: prev.revision + 1,
-    lost: !!a.lost,
+    lost: true,
+    fate: a.fate,
+    life: [
+      ...(prev.life ?? []),
+      {
+        title: p.title,
+        code: g.code,
+        ending: g.ending!,
+        date,
+        fate: a.fate!,
+        reason: a.outcome,
+        text: '',
+        pending: true,
+      },
+    ],
     items: h.items,
     growth: h.growth,
     tales: [...prev.tales, p.title + ' · ' + g.ending + '。' + a.outcome],
@@ -79,6 +106,8 @@ export function journey(g: Game, p: Pack, u: Player): Journey | undefined {
     a = u.personal
   return {
     heroId: u.hero?.id,
+    admission: u.admission,
+    fate: a?.fate ?? (u.hero ? 'active' : undefined),
     qi: a?.qi,
     maxQi: a?.maxQi,
     chapter: n.chapter ?? '',

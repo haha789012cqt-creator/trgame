@@ -27,6 +27,7 @@ export type Roll = {
   bonus: number
 }
 export type Card = {
+  custom?: Invention[]
   name: string
   attr: number[]
   occ: Record<string, number>
@@ -58,6 +59,8 @@ export type RecordLine = {
   text: string
   private?: boolean
   roll?: Roll
+  damage?: Damage
+  art?: Illustration
   mine?: boolean
   segment?: boolean
 }
@@ -79,7 +82,7 @@ export type Room = {
   maxHp?: number
   inventory?: string[]
   growth?: Record<string, number>
-  battle?: { name: string; hp: number; maxHp: number; intent: string; round: number }
+  battle?: { foes?: Foe[]; name: string; hp: number; maxHp: number; intent: string; round: number }
   journey?: Journey
   code: string
   story: Story
@@ -129,6 +132,9 @@ export type Home = {
 }
 
 export type Hero = {
+  fate?: Fate
+  life?: LifeEntry[]
+  review?: string
   id: string
   revision: number
   card: Card
@@ -149,6 +155,13 @@ export type HeroRules = {
 }
 export type Roster = { heroes: Hero[]; rules: HeroRules }
 export type Journey = {
+  atlas?: Place[]
+  people?: Person[]
+  fate?: Fate
+  defense?: Defense
+  boost?: boolean
+  pendingTarget?: string
+  admission?: string
   heroId?: string
   qi?: number
   maxQi?: number
@@ -179,4 +192,67 @@ export type Chronicle = {
   ending?: string
   outcome?: string
   feed: RecordLine[]
+}
+
+export type Fate = 'new' | 'active' | 'pending' | 'escaped' | 'stranded' | 'dead'
+export type LifeEntry = {
+  title: string
+  ending: string
+  date: string
+  fate: Fate
+  reason: string
+  text: string
+  code: string
+  pending: boolean
+}
+export type Invention = {
+  name: string
+  kind: 'attribute' | 'skill'
+  description: string
+  value: number
+  basis: string
+}
+export type Place = {
+  name: string
+  description: string
+  status: 'current' | 'visited' | 'heard' | 'chart'
+  via?: string
+  event?: string
+}
+export type Person = {
+  name: string
+  description: string
+  stance: string
+  events: { id: string; scene: string; text: string; speech: boolean }[]
+}
+export type Illustration =
+  | 'gate'
+  | 'yard'
+  | 'clinic'
+  | 'market'
+  | 'winch'
+  | 'boat'
+  | 'tower'
+  | 'tunnel'
+  | 'dawn'
+export type Defense = 'dodge' | 'counter'
+export type Foe = {
+  id: string
+  name: string
+  hp: number
+  maxHp: number
+  attack: number
+  dodge: number
+  dex: number
+  armor: number
+  intent: string
+}
+export type Damage = {
+  formula: string
+  dice: number[]
+  modifier: number
+  total: number
+  armor: number
+  loss: number
+  target: string
 }

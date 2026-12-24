@@ -151,6 +151,7 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
     if (f.pass) tell('主持', f.pass)
     remember(pc, f.memory)
     if (f.strand && pc.personal) pc.personal.lost = true
+    if (f.death && pc.personal) pc.personal.death = true
     if (f.recover && pc.personal) pc.personal.qi = Math.min(pc.personal.maxQi, pc.personal.qi + f.recover)
     if (f.repel && b) {
       staggered = true

@@ -41,6 +41,7 @@ export type Player = {
   seat?: string
   card?: Card
   luck?: number
+  admission?: string
   hero?: Hero
   personal?: Personal
   progress?: Progress
@@ -68,6 +69,8 @@ export type Game = {
   votes: string[]
   battle?: Combat
   stranded?: boolean
+  escaped?: boolean
+  fatalities?: boolean
   ending?: string
   summary?: string
 }
@@ -209,6 +212,9 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
     if (s.end) {
       g.phase = 'end'
       if (s.lost) g.stranded = true
+      if (s.exit === 'dead') g.fatalities = true
+      if (s.exit === 'stranded') g.stranded = true
+      g.escaped = s.exit === 'escaped' || (!s.exit && !p.edition && !s.lost)
       g.ending = s.end
       g.summary = g.flow ? personalize(g, s.say ?? s.end, self) : (s.say ?? s.end)
       g.pending = {}
@@ -419,6 +425,7 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
     }
     if (c.type === 'unready') {
       delete m.hero
+      delete m.admission
       delete m.card
       delete m.seat
       return

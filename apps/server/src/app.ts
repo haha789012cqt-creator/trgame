@@ -1,3 +1,4 @@
+import type { Ask } from './gm.js'
 import 'reflect-metadata'
 import {
   Body,
@@ -89,13 +90,13 @@ class Errors implements ExceptionFilter {
     res.status(503).json({ trace, message: '服务暂时不可用，请稍后重试' })
   }
 }
-export async function serve(port: number, legacyFixtures = false) {
-  if (legacyFixtures)
+export async function serve(port: number, legacyFixtures = false, testingModel?: Ask) {
+  if (legacyFixtures || testingModel)
     ensure(
       port === 0 && process.env.TR_TEST_DB === 'yes' && process.env.PGDATABASE?.endsWith('_test'),
       '旧版演练只可在隔离测试库创建',
     )
-  const db = new Store(legacyFixtures)
+  const db = new Store(legacyFixtures, testingModel)
   const origin = process.env.PUBLIC_ORIGIN
   ensure(origin || process.env.NODE_ENV !== 'production', '请配置站点来源')
   const same = (value?: string) =>
@@ -148,7 +149,19 @@ export async function serve(port: number, legacyFixtures = false) {
         })
         .strict()
         .parse(body)
-      return db.saveHero(person.uid, data)
+      return db.saveHero(person.uid, data, async () =>
+        ensure((await who(r, res)).uid === person.uid, '请重新登录', 401),
+      )
+    }
+    @Post('heroes/:id/resolve') @HttpCode(200) async resolve(
+      @Req() r: Request,
+      @Res({ passthrough: true }) res: Response,
+      @Param('id') id: string,
+    ) {
+      const { uid } = await who(r, res)
+      return db.resolveHero(uid, z.string().uuid().parse(id), async () =>
+        ensure((await who(r, res)).uid === uid, '请重新登录', 401),
+      )
     }
     @Get('history') async history(
       @Req() r: Request,

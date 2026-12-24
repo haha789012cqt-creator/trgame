@@ -12,7 +12,18 @@ test(
     assert.ok(process.env.PGDATABASE?.endsWith('_test'))
     const provider = await useProvider(t)
     const base = Math.floor(Math.random() * 1000000) + 100,
-      app = await serve(0)
+      app = await serve(0, false, async (_, input) =>
+        JSON.stringify(
+          (input as { task?: string }).task === 'life'
+            ? {
+                verdict: 'escaped',
+                text: '侠客把水让给了摆渡人，平安渡河。',
+                reason: '已经抵达对岸。',
+                evidence: ['ending'],
+              }
+            : { allow: true, reason: '符合设定' },
+        ),
+      )
     t.after(() => app.close())
     async function call<T = Room>(i: number, path: string, body?: object, expected = 200): Promise<T> {
       const r = await fetch(app.url + '/api/' + path, {
@@ -83,8 +94,10 @@ test(
     assert.equal(done.phase, 'end')
     assert.equal((await call(0, cmd, last)).phase, 'end')
     assert.ok(done.journey?.outcome)
+    assert.equal(done.journey?.fate, 'pending')
+    await call(0, 'heroes/' + hero.id + '/resolve', {})
     const next = (await call<Roster>(0, 'heroes')).heroes[0]
-    assert.equal(next.revision, edit.revision + 1)
+    assert.equal(next.revision, edit.revision + 2)
     assert.ok(!next.busyCode && !next.lost && next.tales.length)
     assert.ok(!next.items.includes('水袋'))
     const archive = await call<HistoryPage>(0, 'history?phase=end&q=' + encodeURIComponent('燕如故'))

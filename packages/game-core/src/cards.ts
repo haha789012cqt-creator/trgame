@@ -344,6 +344,7 @@ export const seats = (story: Story) =>
 export const minimum = (cast: string) => (cast === 'train' ? 4 : 1)
 export const activeStats = (card: Card, cast: string, growth: Record<string, number> = {}) => {
   const initial = skills(card, cast)
+  if (cast === 'jianghu') for (const extra of card.custom ?? []) initial[extra.name] = extra.value
   return Object.fromEntries(Object.entries(initial).map(([k, n]) => [k, n + (growth[k] || 0)]))
 }
 export function skills(c: Card, cast?: string): Record<string, number> {

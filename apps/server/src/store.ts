@@ -1,9 +1,17 @@
+import { assess, conclude } from './referee.js'
+import { type Ask } from './gm.js'
+import { type Hero } from '../../../packages/contracts/src/index.js'
 import { handover } from '../../../packages/game-core/src/journey.js'
 import { existsSync } from 'node:fs'
 import { explain } from './speech.js'
-import { heroRules } from '../../../packages/game-core/src/wuxia.js'
+import { heroRules, validateHero } from '../../../packages/game-core/src/wuxia.js'
 import {
   bindHero,
+  eligible,
+  recordLife,
+  receiptHero,
+  owned,
+  uniqueName,
   finishJourney,
   releaseHero,
   listHeroes,
@@ -115,14 +123,65 @@ export class Store {
   notify: (uids: string[], code?: string) => void = () => {}
   private jobs = 0
   private closing = false
-  constructor(private readonly fixtures = false) {
+  constructor(
+    private readonly fixtures = false,
+    private readonly judge: Ask | undefined = model,
+  ) {
     this.pool.on('error', () => console.error('数据库空闲连接已断开'))
   }
   async heroes(uid: string) {
     return { heroes: await listHeroes(this.pool, uid), rules: heroRules }
   }
-  saveHero(uid: string, input: HeroInput) {
-    return this.transaction((db) => writeHero(db, uid, input))
+  private decisions = new Map<string, { digest: string; task: Promise<Hero> }>()
+  private async once(key: string, digest: string, fn: () => Promise<Hero>) {
+    const pending = this.decisions.get(key)
+    if (pending) {
+      ensure(pending.digest === digest, '请求冲突，请刷新。', 409)
+      return pending.task
+    }
+    const task = fn()
+    this.decisions.set(key, { digest, task })
+    try {
+      return await task
+    } finally {
+      this.decisions.delete(key)
+    }
+  }
+  saveHero(uid: string, input: HeroInput, verify: () => Promise<void>) {
+    return this.once('save:' + uid + ':' + input.requestId, hash(JSON.stringify(input)), async () => {
+      const old = await receiptHero(this.pool, uid, input)
+      if (old) return old
+      const card = validateHero(input.card)
+      if (input.id) {
+        const h = await owned(this.pool, uid, input.id, false)
+        ensure(
+          !h.tales.length && h.fate === 'new' && h.revision === input.revision,
+          '请刷新名册，只有未出场的新人可以改卡。',
+          409,
+        )
+      }
+      await uniqueName(this.pool, uid, card, input.id)
+      const review = await assess(this.judge, card)
+      await verify()
+      return this.transaction((db) => writeHero(db, uid, input, review))
+    })
+  }
+  resolveHero(uid: string, id: string, verify: () => Promise<void>) {
+    return this.once('life:' + uid + ':' + id, id, async () => {
+      const h = await owned(this.pool, uid, id, false)
+      const last = h.life?.at(-1)
+      if (!last?.pending) return h
+      const g = await lookup(this.pool, last.code)
+      const actor = player(g, uid)
+      ensure(g.phase === 'end' && actor.hero?.id === h.id, '本场尚未结束。', 409)
+      const entry = await conclude(this.judge, h, g, actor)
+      await verify()
+      const hero = await this.transaction(async (db) =>
+        recordLife(db, uid, await lookup(db, last.code, true), h, entry),
+      )
+      this.notify([uid])
+      return hero
+    })
   }
   archive(uid: string, filter: { phase?: string; q?: string; cursor?: string }) {
     return history(this.pool, uid, books, filter)
@@ -272,6 +331,20 @@ export class Store {
     }
     // Free-text classification involves network I/O. Never hold a lock while waiting.
     const action = { ...input }
+    let admission: string | undefined
+    if (type === 'ready' && input.code) {
+      const g = await lookup(this.pool, input.code)
+      if (g.cast === 'jianghu') {
+        const pc = player(g, uid)
+        ensure(input.heroId && input.revision, '请先选择人物。')
+        ensure(!pc.seat && g.phase === 'lobby', '当前不能准备。', 409)
+        const h = await owned(this.pool, uid, input.heroId, false)
+        eligible(h, input.revision)
+        const { title, genre, intro, rules } = books[g.story]
+        admission = await assess(this.judge, h.card, { title, genre, intro, rules }, h.tales)
+        if (verify) await verify()
+      }
+    }
     let observed: string | undefined, reaction: string | undefined
     const speaking = type === 'intervene'
     if (speaking) ensure(input.text && !input.choice, '请直接说出想做的事')
@@ -397,8 +470,11 @@ export class Store {
           previous = g.players.map((m) => m.uid)
         const privateBefore = p.nodes[g.node].private,
           phase = g.phase
-        if (g.cast === 'jianghu' && type === 'ready')
+        if (g.cast === 'jianghu' && type === 'ready') {
+          ensure(admission, '缺少入场审核。', 409)
           Object.assign(action, await bindHero(db, g, uid, input.heroId, input.revision))
+          player(g, uid).admission = admission
+        }
         if (g.cast === 'jianghu' && (type === 'unready' || type === 'leave')) await releaseHero(db, g, uid)
         if (type === 'join') join(g, uid, action.nick!)
         else {

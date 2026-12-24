@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import type { Chronicle, Hero, HistoryPage, StoryInfo } from '../../../packages/contracts/src/index.js'
+import type {
+  Chronicle,
+  Hero,
+  HistoryPage,
+  StoryInfo,
+  LifeEntry,
+} from '../../../packages/contracts/src/index.js'
 import { ensure } from '../../../packages/game-core/src/error.js'
 import { validateHero, startingItems } from '../../../packages/game-core/src/wuxia.js'
 import { leavingHero } from '../../../packages/game-core/src/journey.js'
@@ -8,36 +14,67 @@ import { player, type Game } from '../../../packages/game-core/src/game.js'
 import type { Pack } from '../../../packages/game-core/src/pack.js'
 import { hash } from './auth.js'
 
-const cols = 'id,revision,card,growth,items,tales,busy_code AS "busyCode",lost'
+const cols = `id,revision,card,growth,items,tales,busy_code AS "busyCode",lost,life,review,
+CASE WHEN busy_code IS NOT NULL THEN 'active' WHEN fate IS NOT NULL THEN fate WHEN lost THEN 'stranded'
+WHEN jsonb_array_length(tales)>0 THEN 'escaped' ELSE 'new' END AS fate`
 export async function listHeroes(db: Pool, uid: string): Promise<Hero[]> {
   return (
     await db.query('SELECT ' + cols + ' FROM heroes WHERE owner=$1 ORDER BY updated_at DESC,id', [uid])
   ).rows
 }
-async function owned(db: PoolClient, uid: string, id: string): Promise<Hero> {
+export async function owned(db: PoolClient | Pool, uid: string, id: string, lock = true): Promise<Hero> {
   const h = (
-    await db.query('SELECT ' + cols + ' FROM heroes WHERE id=$1 AND owner=$2 FOR UPDATE', [id, uid])
+    await db.query(
+      'SELECT ' + cols + ' FROM heroes WHERE id=$1 AND owner=$2' + (lock ? ' FOR UPDATE' : ''),
+      [id, uid],
+    )
   ).rows[0]
   ensure(h, '没有找到侠客', 404)
   return h
 }
 export type HeroInput = { id?: string; revision?: number; card: unknown; requestId: string }
-export async function writeHero(db: PoolClient, uid: string, data: HeroInput) {
-  const card = validateHero(data.card)
-  const digest = hash(JSON.stringify(data))
-  await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [uid, data.requestId])
+export async function receiptHero(db: Pool | PoolClient, uid: string, data: HeroInput) {
   const old = (
     await db.query('SELECT hero_id,digest FROM hero_receipts WHERE owner=$1 AND request_id=$2', [
       uid,
       data.requestId,
     ])
   ).rows[0]
-  if (old) {
-    ensure(old.digest === digest, '重复请求的内容不一致', 409)
-    return owned(db, uid, old.hero_id)
-  }
+  if (!old) return
+  ensure(old.digest === hash(JSON.stringify(data)), '重复请求的内容不一致', 409)
+  return owned(db, uid, old.hero_id, false)
+}
+export async function uniqueName(db: PoolClient | Pool, uid: string, card: Hero['card'], id?: string) {
+  const rows = (
+    await db.query(
+      "SELECT card->>'name' AS name FROM heroes WHERE owner=$1 AND id IS DISTINCT FROM $2::uuid",
+      [uid, id],
+    )
+  ).rows
+  const key = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase()
+  ensure(
+    !rows.some((r) => key(r.name) === key(card.name)),
+    '名册已有同名侠客。请直接选择原人物，或为新人取别的名字。',
+    409,
+  )
+}
+export function eligible(h: Hero, revision: number) {
+  ensure(
+    h.revision === revision && !h.busyCode && !h.lost && (h.fate === 'escaped' || h.fate === 'new'),
+    '只有空闲新人或主持已确认脱身的侠客能出场。',
+    409,
+  )
+}
+export async function writeHero(db: PoolClient, uid: string, data: HeroInput, review: string) {
+  const card = validateHero(data.card)
+  const digest = hash(JSON.stringify(data))
+  await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [uid, data.requestId])
+  const existing = await receiptHero(db, uid, data)
+  if (existing) return existing
+  await db.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext('hero-name'))", [uid])
+  await uniqueName(db, uid, card, data.id)
   const id = data.id ?? randomUUID()
-  const params = [id, uid, card, JSON.stringify(startingItems(card))]
+  const params = [id, uid, card, JSON.stringify(startingItems(card)), review]
   if (data.id) {
     const current = await owned(db, uid, id)
     ensure(
@@ -47,10 +84,10 @@ export async function writeHero(db: PoolClient, uid: string, data: HeroInput) {
     )
     ensure(current.revision === data.revision, '侠客资料已更新，请刷新。', 409)
     await db.query(
-      'UPDATE heroes SET card=$3, items=$4, revision=revision+1, updated_at=now() WHERE id=$1 AND owner=$2',
+      'UPDATE heroes SET card=$3, items=$4, review=$5, revision=revision+1, updated_at=now() WHERE id=$1 AND owner=$2',
       params,
     )
-  } else await db.query('INSERT INTO heroes(id,owner,card,items) VALUES($1,$2,$3,$4)', params)
+  } else await db.query('INSERT INTO heroes(id,owner,card,items,review) VALUES($1,$2,$3,$4,$5)', params)
   await db.query('INSERT INTO hero_receipts(owner,request_id,digest,hero_id) VALUES($1,$2,$3,$4)', [
     uid,
     data.requestId,
@@ -64,7 +101,16 @@ export async function bindHero(db: PoolClient, g: Game, uid: string, id?: string
   const m = player(g, uid)
   ensure(g.phase === 'lobby' && !m.seat, '当前不能再选人。', 409)
   const h = await owned(db, uid, id)
-  ensure(h.revision === revision && !h.busyCode && !h.lost, '侠客已变动、正在出场或尚未脱困。', 409)
+  eligible(h, revision)
+  ensure(!g.players.some((p) => p.card?.name === h.card.name), '本桌有重名侠客，请换人或改名。', 409)
+  if (h.fate === 'new') {
+    await db.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext('hero-name'))", [uid])
+    const clash = await db.query(
+      "SELECT 1 FROM heroes WHERE owner=$1 AND id<>$2 AND lower(card->>'name')=lower($3) AND (busy_code IS NOT NULL OR lost OR jsonb_array_length(tales)>0)",
+      [uid, h.id, h.card.name],
+    )
+    ensure(!clash.rowCount, '同名侠客正在冒险或已有生平，请给新人改名。', 409)
+  }
   const seat = [...'ABCD'].find((k) => !g.players.some((u) => u.seat === k))
   ensure(seat, '本桌已满', 409)
   await db.query('UPDATE heroes SET busy_code=$1 WHERE id=$2 AND owner=$3', [g.code, id, uid])
@@ -77,9 +123,9 @@ export async function releaseHero(db: PoolClient, g: Game, uid: string) {
 export async function finishJourney(db: PoolClient, g: Game, p: Pack) {
   if (g.phase !== 'end' || g.cast !== 'jianghu') return
   for (const u of g.players) {
-    const h = leavingHero(u, p, g)
+    const h = leavingHero(u, p, g, new Date().toISOString())
     const result = await db.query(
-      `UPDATE heroes SET busy_code=NULL, revision=revision+1, growth=$5, items=$6, tales=$7, lost=$8, updated_at=now()
+      `UPDATE heroes SET busy_code=NULL, revision=revision+1, growth=$5, items=$6, tales=$7, lost=$8,life=$9,fate=$10, updated_at=now()
  WHERE owner=$1 AND id=$2 AND busy_code=$3 AND revision=$4`,
       [
         u.uid,
@@ -90,10 +136,46 @@ export async function finishJourney(db: PoolClient, g: Game, p: Pack) {
         JSON.stringify(h.items),
         JSON.stringify(h.tales),
         h.lost,
+        JSON.stringify(h.life),
+        h.fate,
       ],
     )
     ensure(result.rowCount === 1, '侠客存档与本次出场不一致。', 409)
   }
+}
+export async function recordLife(db: PoolClient, uid: string, g: Game, snapshot: Hero, entry: LifeEntry) {
+  const h = await owned(db, uid, snapshot.id)
+  const last = h.life?.at(-1)
+  if (!last?.pending) return h
+  ensure(
+    g.phase === 'end' && last.code === g.code && snapshot.revision === h.revision && entry.code === g.code,
+    '冒险记录已变化，请重试。',
+    409,
+  )
+  const u = player(g, uid)
+  ensure(u.hero?.id === h.id && u.personal, '历程与人物不符。', 409)
+  const escaped = entry.fate === 'escaped'
+  const outcome =
+    (escaped
+      ? '已脱身，可继续冒险。'
+      : entry.fate === 'dead'
+        ? '已故，生平留存。'
+        : '仍受困，暂时无法出场。') + entry.reason
+  u.personal.fate = entry.fate
+  u.personal.outcome = outcome
+  u.personal.lost = !escaped
+  g.version++
+  const tales = [
+    ...h.tales.slice(0, -1),
+    entry.title + ' · ' + entry.ending + '。' + entry.text + ' ' + outcome,
+  ]
+  const life = [...h.life!.slice(0, -1), entry]
+  await db.query(
+    'UPDATE heroes SET revision=revision+1,lost=$3,fate=$4,life=$5,tales=$6,updated_at=now() WHERE owner=$1 AND id=$2',
+    [uid, h.id, !escaped, entry.fate, JSON.stringify(life), JSON.stringify(tales)],
+  )
+  await db.query('UPDATE rooms SET state=$2 WHERE code=$1', [g.code, g])
+  return owned(db, uid, h.id)
 }
 export async function history(
   db: Pool,

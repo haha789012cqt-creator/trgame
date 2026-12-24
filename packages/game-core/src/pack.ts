@@ -8,6 +8,7 @@ const effect = z
     qi: amount.optional(),
     recover: amount.optional(),
     repel: z.boolean().optional(),
+    death: z.boolean().optional(),
     strand: z.boolean().optional(),
     memory: str.optional(),
     skill: str.optional(),
@@ -65,6 +66,7 @@ const step = z
     to: str.optional(),
     give: str.optional(),
     next: key.optional(),
+    exit: z.enum(['escaped', 'stranded', 'dead']).optional(),
     lost: z.boolean().optional(),
     end: str.optional(),
     check: z
@@ -117,6 +119,7 @@ const node = z
   .strict()
 export const packSchema = z
   .object({
+    edition: z.literal(2).optional(),
     story: key,
     cast: z.enum(['train', 'tape', 'watch', 'travellers', 'jianghu']).optional(),
     info: z

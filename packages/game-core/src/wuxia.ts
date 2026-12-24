@@ -121,8 +121,28 @@ const title = z
   .min(1)
   .max(16)
   .regex(/^[\p{L}\p{N} ·•_-]+$/u)
+const invention = z
+  .object({
+    kind: z.enum(['attribute', 'skill']),
+    name: z
+      .string()
+      .trim()
+      .transform((s) => s.normalize('NFKC'))
+      .pipe(
+        z
+          .string()
+          .min(1)
+          .max(12)
+          .regex(/^[\p{L}\p{N}]+$/u),
+      ),
+    description: z.string().trim().min(4).max(100),
+    value: z.number().int().min(5).max(80).multipleOf(5),
+    basis: z.string().max(16),
+  })
+  .strict()
 const schema = z
   .object({
+    custom: z.array(invention).max(3).optional(),
     name: title,
     job: title,
     school: z.string().trim().max(16).default(''),
@@ -143,10 +163,41 @@ export function validateHero(value: unknown): Card {
   const r = schema.safeParse(value)
   ensure(r.success, '请检查姓名、出身、属性（30～80，每档 5 点）与侠客资料。')
   const c = r.data
+  const ext = c.custom ?? []
+  const newNames = new Set([
+    ...Object.keys(heroRules.base),
+    ...heroRules.attributes,
+    '真气',
+    '幸运',
+    '生命',
+    '命中',
+    '护甲',
+    '伤害',
+    '反击',
+    '推山式',
+    '断浪刀',
+    '回风剑',
+    '行气疗伤',
+    '飞蝗石',
+    '踏石步',
+  ])
+  for (const x of ext) {
+    ensure(!newNames.has(x.name) && !(x.name in Object.prototype), '自创名称重复或与既有能力冲突')
+    newNames.add(x.name)
+    ensure(
+      x.kind === 'attribute'
+        ? heroRules.attributes.slice(0, 8).includes(x.basis)
+        : Object.hasOwn(heroRules.base, x.basis) && !Object.hasOwn(heroRules.disciplines, x.basis),
+      '请为自创能力选择合适的应用场合',
+    )
+  }
+  const extra = ext.filter((x) => x.kind === 'attribute').map((x) => x.value)
+  ensure(extra.length <= 1, '最多一项自创属性')
+  const scores = [...c.attr, ...extra]
   ensure(!['主持', 'AI 主持', '线索', '行囊', '成长'].includes(c.name), '请换一个侠客名字')
   ensure(Object.hasOwn(heroRules.kits, c.kit), '请选择一种有效行囊')
   ensure(
-    sum(c.attr) <= heroRules.budget && c.attr.filter((x) => x >= 75).length <= 2,
+    sum(scores) <= heroRules.budget && scores.filter((x) => x >= 75).length <= 2,
     '属性总和最多 515，75 及以上最多两项',
   )
   ensure(
@@ -154,7 +205,11 @@ export function validateHero(value: unknown): Card {
       c.trained.every((k) => Object.hasOwn(heroRules.disciplines, k)),
     '请选择至多两门不同的专长',
   )
-  ensure(sum(Object.values(c.occ)) <= heroRules.skillPoints, '技能投入不能超过 320 点')
+  ensure(
+    sum(Object.values(c.occ)) + sum(ext.filter((x) => x.kind === 'skill').map((x) => x.value)) <=
+      heroRules.skillPoints,
+    '技能投入不能超过 320 点',
+  )
   for (const [k, n] of Object.entries(c.occ)) {
     ensure(Object.hasOwn(heroRules.base, k) && (!n || trainedSkill(c, k)), '不能分配未修习的技能')
     ensure(n + heroRules.base[k] <= 80, '初始技能不能超过 80')
