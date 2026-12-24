@@ -1,3 +1,5 @@
+import { equip, journey, mark, remember, techniques, settleHeroes, type Personal } from './journey.js'
+import type { Hero } from '../../contracts/src/index.js'
 import {
   type Flow,
   nextWindow,
@@ -19,7 +21,7 @@ import {
   type Combat,
   type Progress,
 } from './adventure.js'
-import { seats, validate, skills, activeStats, baseFor, minimum } from './cards.js'
+import { seats, validate, activeStats, baseFor, minimum } from './cards.js'
 import { roll } from './dice.js'
 import type { Pack, Step, Option } from './pack.js'
 import { ensure, GameError } from './error.js'
@@ -30,6 +32,8 @@ export type Player = {
   seat?: string
   card?: Card
   luck?: number
+  hero?: Hero
+  personal?: Personal
   progress?: Progress
 }
 export type Move = { id: string; label: string; text?: string; silent?: boolean; reaction?: string }
@@ -54,11 +58,14 @@ export type Game = {
   flags: string[]
   votes: string[]
   battle?: Combat
+  stranded?: boolean
   ending?: string
   summary?: string
 }
 export type Cmd = {
   type: string
+  heroId?: string
+  revision?: number
   handId?: string
   sceneRevision?: number
   anchorEventId?: string
@@ -107,7 +114,8 @@ export function open(p: Pack, code: string, uid: string, nick: string): Game {
 const at = (g: Game, seat: string) => g.players.find((m) => m.seat === seat)!
 const clock = (g: Game, p: Pack) => {
   const n = Math.max(0, p.total - g.elapsed)
-  if (g.cast === 'travellers') return g.flow?.scene ?? p.nodes[g.node].scene ?? p.scene
+  if (g.cast === 'travellers' || g.cast === 'jianghu')
+    return g.flow?.scene ?? p.nodes[g.node].scene ?? p.scene
   if (g.cast === 'watch') return '余 ' + n + ' 轮'
   return g.cast === 'train'
     ? '还剩 ' + n + ' 段'
@@ -120,22 +128,20 @@ export function options(g: Game, p: Pack, seat: string): Option[] {
   const n = p.nodes[g.node],
     tags = tagsFor(g)
   if (g.phase !== 'play' || !actors(g, p).includes(seat) || !seat) return []
-  return n.options.filter(
+  const pc = at(g, seat)
+  const list = g.battle && pc.personal ? [...techniques(pc), ...n.options] : n.options
+  return list.filter(
     (o) =>
       (!o.actors || o.actors.includes(seat)) &&
+      (!pc.personal ||
+        !o.effect?.skill ||
+        activeStats(pc.card!, g.cast, pc.progress?.growth)[o.effect.skill] > 0) &&
+      (!o.effect?.qi || (pc.personal?.qi ?? 0) >= o.effect.qi) &&
       matches(tags, o.when) &&
       (!o.effect?.use || at(g, seat).progress?.items.includes(o.effect.use)),
   )
 }
-function emit(
-  g: Game,
-  who: string,
-  text: string,
-  to?: string,
-  seat?: string,
-  r?: Roll,
-  segment = false,
-) {
+function emit(g: Game, who: string, text: string, to?: string, seat?: string, r?: Roll, segment = false) {
   g.feed.push({ id: nextId(g), who, text, to, seat, roll: r, segment })
 }
 function give(g: Game, text: string, to: string) {
@@ -152,9 +158,7 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
     const self = speaker ?? g.flow?.lead
     const to = s.to === 'self' ? self : (s.to ?? (n.private ? n.actors : undefined))
     const visibility =
-      to && g.players.length > 1 && g.players.every((u) => u.seat && to.includes(u.seat))
-        ? undefined
-        : to
+      to && g.players.length > 1 && g.players.every((u) => u.seat && to.includes(u.seat)) ? undefined : to
     for (const word of s.clear?.split(' ') ?? []) {
       tags.delete(word)
       g.flags = g.flags.filter((x) => x !== word)
@@ -170,7 +174,7 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
     if (check) {
       const acting = check.seat === 'self' ? self! : check.seat
       const pc = at(g, acting)
-      const value = check.override ?? skills(pc.card!, g.cast)[check.skill]
+      const value = check.override ?? activeStats(pc.card!, g.cast, pc.progress?.growth)[check.skill]
       ensure(value > 0, '技能未配置')
       const r = roll(
         g.code + '-' + nextId(g),
@@ -182,6 +186,7 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
       )
       for (const k of ['crit', 'extreme', 'hard', 'regular', 'fail', 'fumble', 'pass', 'miss'])
         tags.delete(k)
+      if (r.success && !check.override) mark(pc, check.skill)
       tags.add(r.level)
       tags.add(r.success ? 'pass' : 'miss')
       emit(g, pc.card!.name, check.skill + '检定', visibility, pc.seat, r)
@@ -194,6 +199,7 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
     if (s.say) emit(g, s.as ?? '主持', g.flow ? personalize(g, s.say, self) : s.say, visibility)
     if (s.end) {
       g.phase = 'end'
+      if (s.lost) g.stranded = true
       g.ending = s.end
       g.summary = g.flow ? personalize(g, s.say ?? s.end, self) : (s.say ?? s.end)
       g.pending = {}
@@ -224,9 +230,11 @@ function beginScene(g: Game, p: Pack, digit: Digit, now: number) {
       delete f.due
       if (n.actors === 'lead') {
         const candidate = n.focus && f.owners[n.focus]
-        f.lead = candidate || g.players[g.round % g.players.length].seat
+        const viable = g.players.filter((u) => (u.progress?.hp ?? 1) > 0)
+        f.lead = viable.find((u) => u.seat === candidate)?.seat || viable[g.round % viable.length].seat
       }
       g.round++
+      if (n.encounter && !g.battle) prepareBattle(g, n.encounter, (...args) => emit(g, ...args))
       runSteps(g, p, n.enter, tagsFor(g), digit)
       if (n.prompt)
         g.feed.push({
@@ -260,10 +268,11 @@ export function advance(g: Game, p: Pack, digit: Digit, now: number) {
   const f = g.flow
   if (Object.keys(f.hands).length || f.due == null || f.due > now) return changed
   beginScene(g, p, digit, now)
+  settleHeroes(g, digit)
   return true
 }
 function enter(g: Game, p: Pack, digit: Digit, now: number) {
-  if (g.cast === 'travellers') {
+  if (g.cast === 'travellers' || g.cast === 'jianghu') {
     g.pending = {}
     g.flow = nextWindow(g)
     beginScene(g, p, digit, now)
@@ -303,7 +312,7 @@ function resolve(g: Game, p: Pack, digit: Digit, now: number) {
       emit(g, at(g, seat).card!.name, a.text ?? a.label, n.private ? n.actors : undefined, seat)
     if (a.reaction) emit(g, '主持', a.reaction, n.private ? n.actors : undefined)
   }
-  if (g.cast === 'watch') {
+  if (g.cast === 'watch' || g.cast === 'jianghu') {
     adventureTurn(g, p, tags, digit, (...args) => emit(g, ...args))
     if (g.phase === 'end') return
   }
@@ -331,8 +340,7 @@ function communicate(g: Game, m: Player, c: Cmd) {
   ensure(m.seat && clue && clue.readers.includes(m.seat), '无法分享这条线索')
   const recipients = g.players
     .filter(
-      (u) =>
-        u.seat && u.id !== m.id && (c.to === 'all' || u.id === c.to) && !clue.readers.includes(u.seat),
+      (u) => u.seat && u.id !== m.id && (c.to === 'all' || u.id === c.to) && !clue.readers.includes(u.seat),
     )
     .map((u) => u.seat!)
   ensure(recipients.length, '接收者已收到或不在场')
@@ -353,19 +361,21 @@ function reply(g: Game, p: Pack, seat: string, c: Cmd, digit: Digit, reaction?: 
   )
   emit(g, at(g, seat).card!.name, c.text!, undefined, seat)
   if (topic) {
+    const pc = at(g, seat)
+    if (pc.progress && g.cast === 'jianghu') {
+      if (topic.use) {
+        const idx = pc.progress.items.indexOf(topic.use)
+        ensure(idx >= 0, '缺少此物品')
+        pc.progress.items.splice(idx, 1)
+      }
+      if (topic.grant) pc.progress.items.push(topic.grant)
+      remember(pc, topic.memory)
+    }
     g.flow!.heard.push(topic.id)
     runSteps(g, p, topic.steps, tagsFor(g), digit, seat)
   } else if (reaction) emit(g, '主持', reaction)
 }
-export function command(
-  g: Game,
-  p: Pack,
-  uid: string,
-  c: Cmd,
-  digit: Digit,
-  reaction?: string,
-  now = 0,
-) {
+export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, reaction?: string, now = 0) {
   const m = player(g, uid),
     seat = m.seat ?? ''
   expireHands(g, now)
@@ -384,6 +394,7 @@ export function command(
       return
     }
     if (c.type === 'unready') {
+      delete m.hero
       delete m.card
       delete m.seat
       return
@@ -395,10 +406,7 @@ export function command(
       return
     }
     ensure(c.type === 'start' && g.players[0] === m, '请房主开始游戏')
-    ensure(
-      g.players.length >= minimum(g.cast) && g.players.every((x) => x.card),
-      '需要所有玩家到齐并准备',
-    )
+    ensure(g.players.length >= minimum(g.cast) && g.players.every((x) => x.card), '需要所有玩家到齐并准备')
     g.phase = 'play'
     // Rejection sampling keeps each d6 face equally likely.
     const d6 = (): number => {
@@ -407,9 +415,27 @@ export function command(
       return v + 1
     }
     for (const u of g.players) u.luck = 5 * (d6() + d6() + d6())
+    if (g.cast === 'jianghu') for (const pc of g.players) equip(pc, initialProgress(pc))
     if (g.cast === 'watch') for (const u of g.players) u.progress = initialProgress(u)
     for (const text of p.opening) emit(g, '主持', text)
+    if (g.cast === 'jianghu')
+      for (const pc of g.players) {
+        const c = pc.card!
+        emit(
+          g,
+          '来路',
+          c.name +
+            '，' +
+            c.job +
+            '。' +
+            (c.bio || '走错一条岔路，进了城。') +
+            (c.bond ? ' 此行还惦记着' + c.bond + '。' : ''),
+          pc.seat,
+        )
+        if (pc.hero?.tales.length) emit(g, '前尘', pc.hero.tales.at(-1)!, pc.seat)
+      }
     enter(g, p, digit, now)
+    settleHeroes(g, digit)
     return
   }
   if (c.type === 'vote' && g.phase === 'end') {
@@ -441,7 +467,10 @@ export function command(
   if (!a) throw new GameError('这个行动暂时无法执行，请换个具体做法')
   ensure(!a.confirm || c.confirmed, '此选择无法撤销，请使用对应选项并确认')
   g.pending[seat] = { id: a.id, label: a.label, text: c.text, silent: a.silent, reaction }
-  if ([...actors(g, p)].every((id) => g.pending[id])) resolve(g, p, digit, now)
+  if ([...actors(g, p)].every((id) => g.pending[id])) {
+    resolve(g, p, digit, now)
+    settleHeroes(g, digit)
+  }
 }
 export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<string> = new Set()): Room {
   const member = g.players.find((x) => x.uid === uid)
@@ -462,7 +491,11 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
       !Object.keys(g.flow?.hands ?? {}).length
     ),
     hidden = active && n.private && !canAct
-  const roster = seats(g.cast)
+  const roster = seats(g.cast).map((s) => {
+    if (g.cast !== 'jianghu') return s
+    const owner = g.players.find((u) => u.seat === s.id)
+    return { ...s, job: owner?.card?.job ?? s.job, desc: owner === m ? m.card?.bond || s.desc : s.desc }
+  })
   const list = g.players.map((u) => ({
     id: u.id,
     nick: u.nick,
@@ -478,6 +511,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
   }))
   return {
     code: g.code,
+    journey: journey(g, p, m),
     flow: flowView(g, p, seat),
     story: g.story,
     version: g.version,

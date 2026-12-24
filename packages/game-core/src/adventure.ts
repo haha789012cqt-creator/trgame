@@ -1,3 +1,4 @@
+import { mark, remember, techniques } from './journey.js'
 import type { Game, Player } from './game.js'
 import type { Pack, Encounter, Effect } from './pack.js'
 import type { Roll, Room } from '../../contracts/src/index.js'
@@ -70,6 +71,7 @@ function check(g: Game, pc: Player, fx: Effect, bonus: number, tell: Narrate, di
     digit,
   )
   tell(pc.card!.name, fx.skill + '检定', undefined, pc.seat, dice)
+  if (dice.success) mark(pc, fx.skill)
   return dice
 }
 function applyLoot(g: Game, pc: Player, fx: Effect, tags: Set<string>, tell: Narrate) {
@@ -96,13 +98,21 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
     b = g.battle
   const actions: Action[] = [...actors(g, p)].map((seat) => {
     const pc = g.players.find((u) => u.seat === seat)!
-    return { pc, effect: n.options.find((o) => o.id === g.pending[seat].id)?.effect ?? {} }
+    const available = b && pc.personal ? [...techniques(pc), ...n.options] : n.options
+    return { pc, effect: available.find((o) => o.id === g.pending[seat].id)?.effect ?? {} }
   })
   const plan = b && n.encounter ? attackPlan(g, n.encounter) : undefined
   let guard = 0,
+    staggered = false,
+    escaped = false,
     exposed = false
   for (const { pc, effect: f } of actions) {
     const h = pc.progress!
+    if (b && (!b.hp || escaped) && pc.personal) break
+    if (pc.personal && f.heal && g.players.every((u) => u.progress!.hp === u.progress!.maxHp)) {
+      tell('主持', '无人需要救治，保留物品与真气。', pc.seat)
+      continue
+    }
     if (f.use) {
       const at = h.items.indexOf(f.use)
       ensure(at >= 0, '缺少此物品')
@@ -116,8 +126,19 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
       h.items.splice(at, 1)
     }
     if (f.damage && b?.hp === 0) continue
+    if (f.qi) {
+      ensure(pc.personal && pc.personal.qi >= f.qi, '真气不足')
+      pc.personal.qi -= f.qi
+    }
     const bonus = (b?.exposed && f.damage ? 1 : 0) + (f.benefit && h.items.includes(f.benefit) ? 1 : 0)
     const result = check(g, pc, f, bonus, tell, digit)
+    if (pc.personal && result) {
+      tags.add((result.success ? 'pass:' : 'miss:') + g.pending[pc.seat!].id)
+      if (n.actors === 'lead') {
+        tags.add(result.success ? 'pass' : 'miss')
+        tags.add(result.level)
+      }
+    }
     if (result && !result.success) {
       if (f.miss) tell('主持', f.miss)
       if (f.harm || result.level === 'fumble') {
@@ -128,6 +149,13 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
       continue
     }
     if (f.pass) tell('主持', f.pass)
+    remember(pc, f.memory)
+    if (f.recover && pc.personal) pc.personal.qi = Math.min(pc.personal.maxQi, pc.personal.qi + f.recover)
+    if (f.repel && b) {
+      staggered = true
+      escaped = !!n.encounter?.escape
+      tell('主持', escaped ? '你推开拦路者，众人趁空隙穿过。' : '它被震退，没能使出这次攻击。')
+    }
     applyLoot(g, pc, f, tags, tell)
     if (f.heal) restore(g.players, f.heal, tell)
     if (f.guard) guard = Math.max(guard, f.guard)
@@ -140,20 +168,17 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
       b.hp -= hit
       tell(
         '主持',
-        pc.card!.name +
-          ' 对' +
-          b.name +
-          '造成 ' +
-          hit +
-          ' 点伤害。敌人剩余 ' +
-          b.hp +
-          '/' +
-          b.maxHp +
-          '。',
+        pc.card!.name + ' 对' + b.name + '造成 ' + hit + ' 点伤害。敌人剩余 ' + b.hp + '/' + b.maxHp + '。',
       )
     }
   }
   if (!b || !plan || !n.encounter) return
+  if (escaped) {
+    tags.add('escaped')
+    delete g.battle
+    for (const u of g.players) u.progress!.hp = Math.max(1, u.progress!.hp)
+    return
+  }
   if (b.hp === 0) {
     tags.add('won')
     tell('主持', b.name + '倒下了。队伍整理装备，扶起倒下的同伴。')
@@ -161,7 +186,7 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
     delete g.battle
     return
   }
-  for (const target of plan.targets) {
+  for (const target of staggered ? [] : plan.targets) {
     const h = target.progress!
     if (!h.hp) continue
     const dodge = check(g, target, { skill: '闪避' }, guard ? 1 : 0, tell, digit)
@@ -182,6 +207,11 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
     g.phase = 'end'
     g.ending = '灯火熄灭'
     g.summary = '最后一名守夜人也倒下了。雾潮越过堤岸，港口陷入寂静。'
+    if (g.cast === 'jianghu') {
+      g.ending = '城中失散'
+      g.summary = '最后一盏灯熄灭了。队伍未能突围，去向不明。'
+      g.stranded = true
+    }
     tell('主持', g.summary)
     g.pending = {}
     delete g.battle

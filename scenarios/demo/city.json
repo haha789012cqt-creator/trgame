@@ -1,0 +1,16 @@
+{
+ "story":"city","cast":"jianghu","title":"尸城破晓 · 关桥演练","total":20,"scene":"断桥",
+ "info":{"genre":"武侠生存","time":"公开短演练","spot":"#D45535","intro":["误入封城的过客，要在天亮前从桥上脱身。"]},
+ "opening":["演练 · 一具行尸正朝绳桥走来。摆渡人小舟躲在栅栏下，嘴唇干裂。"],
+ "truth":"守住桥并非唯一的选择。",
+ "nodes":{
+  "start":{"chapter":"桥头","goal":"绕开行尸或打通绳桥","actors":"lead","prompt":"身后是断桥，左手是水沟。怎么过去？",
+   "talk":[{"id":"water","label":"把水袋交给小舟","terms":["水袋递给小舟","给小舟水袋"],"use":"水袋","memory":"把水袋给了小舟","steps":[{"set":"friend","as":"小舟","say":"多谢，我在桥那头等你。"}]}],
+   "options":[{"id":"cross","label":"沿水沟绕过","terms":["水沟"]},{"id":"fight","label":"抢回绳桥","terms":["绳桥"]}],
+   "steps":[{"when":"act:fight","next":"clash"},{"when":"friend","say":"小舟从对岸抛来了绳索。"},{"end":"渡河","say":"你从芦苇间爬上对岸。"}]},
+  "clash":{"chapter":"桥头","actors":"ABCD","cost":1,"prompt":"行尸抓住桥索，如何脱身？","encounter":{"name":"拦路行尸","hp":5,"extra":3,"escape":true,"moves":[{"text":"扑咬","damage":1}]},
+   "options":[{"id":"guard","label":"掩护同伴","effect":{"guard":2,"expose":true}}],"steps":[{"next":"road"}]},
+  "road":{"chapter":"桥头","passage":true,"enter":[{"say":"绳桥空出来了。"}],"steps":[{"next":"exit"}]},
+  "exit":{"chapter":"桥头","actors":"lead","prompt":"谁来断后？","options":[{"id":"out","label":"我断后"}],"steps":[{"end":"出城","say":"最后一人下桥，城门在身后关上。"}]}
+ }
+}

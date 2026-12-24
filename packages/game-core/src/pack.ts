@@ -5,6 +5,10 @@ const key = str.regex(/^[a-zA-Z][\w-]*$/)
 const amount = z.number().int().min(0).max(100)
 const effect = z
   .object({
+    qi: amount.optional(),
+    recover: amount.optional(),
+    repel: z.boolean().optional(),
+    memory: str.optional(),
     skill: str.optional(),
     difficulty: z.enum(['普通', '困难', '极难']).optional(),
     pass: str.optional(),
@@ -29,6 +33,7 @@ const encounter = z
     hp: amount.min(1),
     extra: amount,
     moves: z.array(z.object({ text: str, damage: amount.min(1), all: z.boolean().optional() })).min(1),
+    escape: z.boolean().optional(),
     weakness: key.optional(),
     intro: str.optional(),
   })
@@ -59,6 +64,7 @@ const step = z
     to: str.optional(),
     give: str.optional(),
     next: key.optional(),
+    lost: z.boolean().optional(),
     end: str.optional(),
     check: z
       .object({
@@ -74,6 +80,10 @@ const step = z
   .strict()
 const topic = z
   .object({
+    memory: str.optional(),
+    use: str.optional(),
+    grant: str.optional(),
+    ask: z.boolean().optional(),
     plan: z.boolean().optional(),
     id: key,
     label: str,
@@ -86,6 +96,8 @@ export type Topic = z.infer<typeof topic>
 
 const node = z
   .object({
+    chapter: str.optional(),
+    goal: str.optional(),
     actors: str.default(''),
     passage: z.boolean().optional(),
     focus: key.optional(),
@@ -105,7 +117,7 @@ const node = z
 export const packSchema = z
   .object({
     story: key,
-    cast: z.enum(['train', 'tape', 'watch', 'travellers']).optional(),
+    cast: z.enum(['train', 'tape', 'watch', 'travellers', 'jianghu']).optional(),
     info: z
       .object({
         genre: str.optional(),
@@ -126,7 +138,7 @@ export const packSchema = z
   .strict()
   .superRefine((p, ctx) => {
     if (!p.nodes.start) ctx.addIssue({ code: 'custom', message: '缺少开场节点' })
-    const continuous = p.cast === 'travellers'
+    const continuous = p.cast === 'travellers' || p.cast === 'jianghu'
     const ids = new Set<string>()
     const decisions = new Set(Object.values(p.nodes).flatMap((n) => n.options.map((o) => o.id)))
     const checked = new Set<string>()
@@ -145,18 +157,19 @@ export const packSchema = z
       if (continuous) {
         visit(id, new Set())
         const issue = (message: string) => ctx.addIssue({ code: 'custom', message: id + ' ' + message })
-        if (n.private || n.encounter) issue('连续场景使用公开正文，私密信息只给当事人')
+        if (n.encounter && p.cast === 'jianghu' && (n.passage || n.actors !== 'ABCD'))
+          issue('遭遇战需要所有可行动者')
+        if (n.private || (n.encounter && p.cast !== 'jianghu'))
+          issue('连续场景使用公开正文，私密信息只给当事人')
         if (n.passage) {
           if (n.actors || n.cost || n.options.length || !n.enter.length || n.focus)
             issue('过场不得索取行动、扣时或选择席位')
-        } else if (!['lead', 'ABCD'].includes(n.actors) || !n.prompt)
-          issue('必须指定本次需要做决定的玩家')
+        } else if (!['lead', 'ABCD'].includes(n.actors) || !n.prompt) issue('必须指定本次需要做决定的玩家')
         if (n.steps.at(-1)?.when || !(n.steps.at(-1)?.end || n.steps.at(-1)?.next))
           issue('需要不带条件的保底去向')
         if (
           [...n.enter, ...n.steps].some(
-            (s) =>
-              (s.check && s.check.seat !== 'self') || (s.to && s.to !== 'self') || (s.give && !s.to),
+            (s) => (s.check && s.check.seat !== 'self') || (s.to && s.to !== 'self') || (s.give && !s.to),
           )
         )
           issue('可变人数的检定和纸条必须给实际行动人')
@@ -186,7 +199,7 @@ export const packSchema = z
         ctx.addIssue({ code: 'custom', message: id + ' 不耗时的自循环' })
       if (n.enter.some((s) => s.next || s.end || s.check))
         ctx.addIssue({ code: 'custom', message: id + ' 开场只能展示信息' })
-      const allowed = ['train', 'watch', 'travellers'].includes(p.cast ?? p.story) ? 'ABCD' : 'S'
+      const allowed = ['train', 'watch', 'travellers', 'jianghu'].includes(p.cast ?? p.story) ? 'ABCD' : 'S'
       if (
         (p.cast ?? p.story) === 'watch' &&
         (n.actors !== 'ABCD' || n.steps.some((s) => s.check) || !n.cost)

@@ -92,10 +92,11 @@ export function raise(g: Game, seat: string, c: Cmd, now: number) {
 export function handChoices(g: Game, p: Pack, seat: string): Topic[] {
   const f = g.flow
   if (g.phase !== 'play' || !f || !seat || !g.players.some((u) => u.seat === seat)) return []
+  const holding = g.players.find((u) => u.seat === seat)?.progress?.items ?? []
   const tags = new Set(g.flags)
   return f.nodes
     .flatMap((id) => p.nodes[id].talk ?? [])
-    .filter((t) => !f.heard.includes(t.id) && matches(tags, t.when))
+    .filter((t) => !f.heard.includes(t.id) && (!t.use || holding.includes(t.use)) && matches(tags, t.when))
 }
 export function release(g: Game, seat: string, now: number, renew = false) {
   const f = g.flow!

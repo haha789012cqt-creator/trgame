@@ -31,6 +31,12 @@ export type Card = {
   attr: number[]
   occ: Record<string, number>
   int: Record<string, number>
+  job?: string
+  school?: string
+  look?: string
+  bond?: string
+  trained?: string[]
+  kit?: string
   bio?: string
 }
 export type Seat = { id: string; job: string; desc: string; gear: string[]; card: Card }
@@ -74,6 +80,7 @@ export type Room = {
   inventory?: string[]
   growth?: Record<string, number>
   battle?: { name: string; hp: number; maxHp: number; intent: string; round: number }
+  journey?: Journey
   code: string
   story: Story
   version: number
@@ -113,8 +120,63 @@ export type Room = {
 }
 export type Home = {
   catalog: Record<string, StoryInfo>
+  archived?: Record<string, StoryInfo>
+  accountKey?: string
   name: string
   loggedIn: boolean
   rooms: { code: string; story: Story; phase: string; title: string; clock: string }[]
   ai: boolean
+}
+
+export type Hero = {
+  id: string
+  revision: number
+  card: Card
+  growth: Record<string, number>
+  items: string[]
+  tales: string[]
+  busyCode?: string
+  lost: boolean
+}
+export type HeroRules = {
+  attributes: string[]
+  budget: number
+  skillPoints: number
+  base: Record<string, number>
+  disciplines: Record<string, string>
+  kits: Record<string, string[]>
+  templates: Card[]
+}
+export type Roster = { heroes: Hero[]; rules: HeroRules }
+export type Journey = {
+  heroId?: string
+  qi?: number
+  maxQi?: number
+  goal: string
+  chapter: string
+  moves: string[]
+  memories: string[]
+  outcome?: string
+  gains?: Record<string, number>
+}
+export type HistoryEntry = {
+  code: string
+  title: string
+  story: Story
+  phase: Room['phase']
+  role: string
+  updated: string
+  count: number
+  scene: string
+  ending?: string
+  summary?: string
+  outcome?: string
+}
+export type HistoryPage = { entries: HistoryEntry[]; next?: string }
+export type Chronicle = {
+  title: string
+  phase: Room['phase']
+  ending?: string
+  outcome?: string
+  feed: RecordLine[]
 }

@@ -1,3 +1,5 @@
+import { heroRules, trainedSkill, validateHero, positions } from './wuxia.js'
+export { heroRules }
 import type { Card, Seat, Story } from '../../contracts/src/index.js'
 import { z } from 'zod'
 import { ensure } from './error.js'
@@ -221,7 +223,8 @@ const watchBase: Record<string, number> = {
   导航: 10,
   信用评级: 0,
 }
-export const baseFor = (cast: string) => (cast === 'watch' || cast === 'travellers' ? watchBase : BASE)
+export const baseFor = (cast: string) =>
+  cast === 'jianghu' ? heroRules.base : cast === 'watch' || cast === 'travellers' ? watchBase : BASE
 function warden(
   id: string,
   name: string,
@@ -329,13 +332,25 @@ const travellers: Seat[] = [
   ),
 ]
 export const seats = (story: Story) =>
-  story === 'travellers' ? travellers : story === 'train' ? train : story === 'watch' ? watch : tape
+  story === 'jianghu'
+    ? positions
+    : story === 'travellers'
+      ? travellers
+      : story === 'train'
+        ? train
+        : story === 'watch'
+          ? watch
+          : tape
 export const minimum = (cast: string) => (cast === 'train' ? 4 : 1)
 export const activeStats = (card: Card, cast: string, growth: Record<string, number> = {}) => {
   const initial = skills(card, cast)
   return Object.fromEntries(Object.entries(initial).map(([k, n]) => [k, n + (growth[k] || 0)]))
 }
 export function skills(c: Card, cast?: string): Record<string, number> {
+  if (cast === 'jianghu')
+    return Object.fromEntries(
+      Object.entries(heroRules.base).map(([k, v]) => [k, trainedSkill(c, k) ? v + (c.occ[k] || 0) : 0]),
+    )
   const base = baseFor(cast ?? (Object.hasOwn(c.occ, '闪避') ? 'watch' : 'train'))
   return Object.fromEntries(
     [...new Set([...Object.keys(base), ...Object.keys(c.occ), ...Object.keys(c.int)])].map((k) => [
@@ -354,6 +369,13 @@ const schema = z.object({
 })
 const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0)
 export function validate(story: Story, id: string, input: unknown): Card {
+  if (story === 'jianghu') {
+    ensure(
+      positions.some((s) => s.id === id),
+      '没有这个席位',
+    )
+    return validateHero(input)
+  }
   const base = baseFor(story)
   const preset = seats(story).find((s) => s.id === id)
   ensure(preset, '没有这个席位')
@@ -363,10 +385,7 @@ export function validate(story: Story, id: string, input: unknown): Card {
   if (story === 'tape') return { ...preset.card, name: c.name }
   ensure([...c.attr].sort((a, b) => a - b).join(',') === '40,50,50,50,60,60,70,80', '请依照属性数组分配')
   for (const k of Object.keys(c.occ))
-    ensure(
-      Object.hasOwn(preset.card.occ, k) || (!c.occ[k] && Object.hasOwn(base, k)),
-      '职业技能超出范围',
-    )
+    ensure(Object.hasOwn(preset.card.occ, k) || (!c.occ[k] && Object.hasOwn(base, k)), '职业技能超出范围')
   for (const k of Object.keys(c.int))
     ensure(Object.hasOwn(base, k) && (k !== '信用评级' || !c.int[k]), '兴趣技能超出范围')
   ensure(
