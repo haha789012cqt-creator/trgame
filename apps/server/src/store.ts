@@ -52,6 +52,7 @@ const catalog = Object.fromEntries(
         p.story,
         {
           title: p.title,
+          continuous: p.cast === 'travellers',
           players: multi ? 4 : 1,
           playersLabel: watch ? '1～4 人' : multi ? '四人合作' : '单人',
           genre: info?.genre ?? '短篇',
@@ -252,7 +253,7 @@ export class Store {
           const decision = await decide(input.text, choices, model, {
             story: g.story,
             seat,
-            scene: n.scene || p.scene,
+            scene: g.flow?.scene || n.scene || p.scene,
             prompt: speaking ? '' : n.prompt,
             facts,
             open: !!g.flow || n.cost > 0,
@@ -260,6 +261,7 @@ export class Store {
               ? {
                   mode: speaking ? 'aside' : 'decision',
                   topics: topics.map((t) => t.id),
+                  plans: topics.filter((t) => t.plan).map((t) => t.id),
                   anchor: hand?.anchor
                     ? g.feed.find((l) => l.id === hand.anchor && !l.to)?.text
                     : undefined,

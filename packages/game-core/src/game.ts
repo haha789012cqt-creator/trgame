@@ -107,7 +107,7 @@ export function open(p: Pack, code: string, uid: string, nick: string): Game {
 const at = (g: Game, seat: string) => g.players.find((m) => m.seat === seat)!
 const clock = (g: Game, p: Pack) => {
   const n = Math.max(0, p.total - g.elapsed)
-  if (g.cast === 'travellers') return p.nodes[g.node].scene ?? p.scene
+  if (g.cast === 'travellers') return g.flow?.scene ?? p.nodes[g.node].scene ?? p.scene
   if (g.cast === 'watch') return '余 ' + n + ' 轮'
   return g.cast === 'train'
     ? '还剩 ' + n + ' 段'
@@ -215,8 +215,10 @@ function beginScene(g: Game, p: Pack, digit: Digit, now: number) {
     if (!f.nodes.includes(g.node)) {
       f.nodes.push(g.node)
       f.cursor = 0
-      if (n.scene && g.feed.at(-1)?.text !== n.scene)
+      if (n.scene && f.scene !== n.scene) {
+        f.scene = n.scene
         emit(g, '', n.scene, undefined, undefined, undefined, true)
+      }
     }
     if (!n.passage) {
       delete f.due
@@ -507,7 +509,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     clock: clock(g, p),
     left: g.flow ? 0 : p.total - g.elapsed,
     total: g.flow ? 0 : p.total,
-    scene: hidden ? p.scene : (n.scene ?? p.scene),
+    scene: hidden ? p.scene : (g.flow?.scene ?? n.scene ?? p.scene),
     canAct,
     privateTurn: canAct && n.private,
     prompt:
@@ -515,7 +517,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     choices: options(g, p, seat)
       .filter((o) => !o.hidden)
       .map(({ id, label, hint, confirm }) => ({ id, label, hint, confirm })),
-    free: canAct && n.free,
+    free: !!(active && seat && actors(g, p).includes(seat) && n.free),
     pending: g.pending[seat]?.text ?? g.pending[seat]?.label,
     waiting:
       active && !canAct

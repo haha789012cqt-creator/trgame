@@ -1,5 +1,6 @@
 export type Story = string
 export type StoryInfo = {
+  continuous?: boolean
   title: string
   genre: string
   players: number

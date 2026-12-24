@@ -7,6 +7,7 @@ export type Hand = { id: string; until: number; anchor?: string }
 export type Flow = {
   revision: number
   fromId: string
+  scene?: string
   cursor: number
   due?: number
   lead?: string
@@ -18,7 +19,8 @@ export type Flow = {
 export function nextWindow(g: Game): Flow {
   return {
     revision: (g.flow?.revision ?? 0) + 1,
-    fromId: String(g.seq + 1),
+    fromId: !g.flow && g.feed.length ? g.feed[0].id : String(g.seq + 1),
+    scene: g.flow?.scene,
     cursor: 0,
     hands: {},
     owners: g.flow?.owners ?? {},

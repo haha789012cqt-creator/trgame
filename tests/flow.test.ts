@@ -184,3 +184,22 @@ test('a question at a decision does not choose the fallback path, and stale topi
   assert.ok(read().feed.some((x) => x.text === '还剩半壶茶。'))
   assert.equal(read().flow!.revision, rev)
 })
+test('a topic cannot silently intercept a decision under the same identifier', () => {
+  const conflict = structuredClone(book)
+  conflict.nodes.start.talk[0].id = 'go'
+  assert.equal(packSchema.safeParse(conflict).success, false)
+})
+test('the opening is addressable, a new paragraph keeps the location and a companion cannot close the editor', () => {
+  const { g, p, read, doIt, run } = play(2)
+  p.nodes.walk.scene = '河边'
+  const first = g.feed[0]
+  assert.equal(first.id, read().flow?.fromId)
+  doIt('B', { type: 'raiseHand', sceneRevision: 1, anchorEventId: first.id })
+  doIt('B', { type: 'releaseHand', sceneRevision: 1, handId: read('B').flow?.handId })
+  run()
+  assert.equal(read().scene, '河边')
+  doIt('B', { type: 'raiseHand', sceneRevision: 1 }, 100000)
+  const r = read()
+  assert.ok(!r.canAct && r.free && r.choices.length)
+  assert.throws(() => doIt('A', { type: 'submit', round: 1, choice: 'go' }, 101000))
+})

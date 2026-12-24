@@ -74,6 +74,7 @@ const step = z
   .strict()
 const topic = z
   .object({
+    plan: z.boolean().optional(),
     id: key,
     label: str,
     terms: z.array(str.min(1)).min(1),
@@ -127,6 +128,7 @@ export const packSchema = z
     if (!p.nodes.start) ctx.addIssue({ code: 'custom', message: '缺少开场节点' })
     const continuous = p.cast === 'travellers'
     const ids = new Set<string>()
+    const decisions = new Set(Object.values(p.nodes).flatMap((n) => n.options.map((o) => o.id)))
     const checked = new Set<string>()
     function visit(id: string, path: Set<string>) {
       if (!p.nodes[id]?.passage || checked.has(id)) return
@@ -162,6 +164,7 @@ export const packSchema = z
           issue('个人信息需要当事人')
         for (const t of n.talk ?? []) {
           if (ids.has(t.id)) issue('插话主题编号重复')
+          if (decisions.has(t.id)) issue('插话主题与正式选项不能使用相同编号')
           ids.add(t.id)
           if (
             t.steps.some(

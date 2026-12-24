@@ -127,3 +127,35 @@ test('continuous hosting uses the anchored line, without inferring an irreversib
     '他朝伞下缩了缩。',
   )
 })
+test('negation belongs to the action, not an adjective or a different clause', async () => {
+  const opts = [
+    { id: 'return', label: '退回书', terms: ['还给', '放回'] },
+    { id: 'keep', label: '留书', terms: ['不还'] },
+  ]
+  const c = {
+    ...ctx,
+    story: 'sample',
+    continuous: { mode: 'aside' as const, topics: ['return', 'keep'] },
+  }
+  for (const [s, id] of [
+    ['我把没动过的书放回柜子', 'return'],
+    ['我不想把它还给他', '@roleplay'],
+    ['我不还这本书', 'keep'],
+    ['我不走，先把书还给他', 'return'],
+  ]) {
+    assert.equal((await decide(s, opts, undefined, c)).id, id, s)
+  }
+})
+test('a question about a proposed route cannot precommit it while the scene is being read', async () => {
+  const c = {
+    ...ctx,
+    story: 'sample',
+    continuous: { mode: 'aside' as const, topics: ['board'], plans: ['board'] },
+  }
+  const o = [{ id: 'board', label: '登车', terms: ['上车'] }]
+  assert.equal(
+    (await decide('如果上车会发生什么？', o, async () => '{"choice":"board"}', c)).id,
+    '@roleplay',
+  )
+  assert.equal((await decide('我直接上车', o, undefined, c)).id, 'board')
+})
