@@ -22,8 +22,6 @@ import {
   exportJourney,
   type HeroInput,
 } from './archive.js'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join as filepath } from 'node:path'
 import { actors } from '../../../packages/game-core/src/adventure.js'
 import { randomInt } from 'node:crypto'
 import { Pool, type PoolClient } from 'pg'
@@ -40,7 +38,7 @@ import {
   type Game,
   type Cmd,
 } from '../../../packages/game-core/src/game.js'
-import { packSchema, verifyPack } from '../../../packages/game-core/src/pack.js'
+import { loadLibrary } from './library.js'
 import { ensure, GameError } from '../../../packages/game-core/src/error.js'
 import { nextWake, validateHand, expireHands } from '../../../packages/game-core/src/flow.js'
 import { Playback } from './playback.js'
@@ -56,21 +54,7 @@ const packDir =
   (existsSync('scenarios/private/city.json') || existsSync('scenarios/private/city2.json'))
     ? 'scenarios/private'
     : 'scenarios/demo')
-// Archive data is needed to read the original version of existing rooms.
-// The four retired IDs also stay closed on an older flat deployment layout.
-const retired = new Set(['train', 'tape', 'fog', 'pier'])
-const packs: Record<string, ReturnType<typeof verifyPack>> = Object.create(null)
-for (const dir of [packDir, filepath(packDir, 'archive')]) {
-  if (dir !== packDir && !existsSync(dir)) continue
-  for (const file of readdirSync(dir)) {
-    if (!/^[a-zA-Z][\w-]*\.json$/.test(file)) continue
-    const id = file.slice(0, -5)
-    ensure(!Object.hasOwn(packs, id), '剧本编号重复：' + id)
-    packs[id] = verifyPack(packSchema.parse(JSON.parse(readFileSync(filepath(dir, file), 'utf8'))), id)
-    if (dir !== packDir) retired.add(id)
-  }
-}
-if (packs.city2) retired.add('city')
+const { packs, retired } = loadLibrary(packDir)
 const priority = (id: string) => (id === 'city' || id === 'city2' ? 0 : 1)
 const books = Object.fromEntries(
   Object.values(packs)

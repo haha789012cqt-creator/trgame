@@ -14,7 +14,8 @@
     "build": "tsc && vite build --config vite.config.ts",
     "test": "tsx --test tests/*.test.ts",
     "start": "node dist/apps/server/src/main.js",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check:stories": "tsx apps/server/src/check-stories.ts",
+    "check": "pnpm check:stories && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",

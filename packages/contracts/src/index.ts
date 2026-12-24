@@ -226,16 +226,18 @@ export type Person = {
   stance: string
   events: { id: string; scene: string; text: string; speech: boolean }[]
 }
-export type Illustration =
-  | 'gate'
-  | 'yard'
-  | 'clinic'
-  | 'market'
-  | 'winch'
-  | 'boat'
-  | 'tower'
-  | 'tunnel'
-  | 'dawn'
+export const illustrations = [
+  'gate',
+  'yard',
+  'clinic',
+  'market',
+  'winch',
+  'boat',
+  'tower',
+  'tunnel',
+  'dawn',
+] as const
+export type Illustration = (typeof illustrations)[number]
 export type Defense = 'dodge' | 'counter'
 export type Foe = {
   id: string

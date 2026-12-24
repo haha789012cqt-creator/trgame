@@ -1,3 +1,4 @@
+import { illustrations } from '../../contracts/src/index.js'
 import { z } from 'zod'
 import { ensure } from './error.js'
 const str = z.string()
@@ -123,9 +124,7 @@ export type Topic = z.infer<typeof topic>
 
 const node = z
   .object({
-    art: z
-      .enum(['gate', 'yard', 'clinic', 'market', 'winch', 'boat', 'tower', 'tunnel', 'dawn'])
-      .optional(),
+    art: z.enum(illustrations).optional(),
     chapter: str.optional(),
     trial: z
       .object({
