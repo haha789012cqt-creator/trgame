@@ -59,6 +59,9 @@ export function ActionForm({ room, busy, command, draft, setDraft, onSent, tucke
   const [more,setMore]=useState(false);
   const [hinting, setHinting] = useState(false);
   // 交手时做法多，直接多摆两张
+  const choices = room.battle?.intent.includes('蓄力')
+    ? [...room.choices].sort((a,b) => Number(b.id === 'brace') - Number(a.id === 'brace'))
+    : room.choices;
   const first = room.flow && room.battle ? 6 : 4;
   const exact: Choice | undefined = choice && (!room.free || text.trim() === choice.label.trim()) ? choice : undefined;
   const ready = !!exact || (room.free && !!text.trim());
@@ -88,7 +91,7 @@ export function ActionForm({ room, busy, command, draft, setDraft, onSent, tucke
   const slips = room.choices.length > 0 && (
     <>
       <div className="slips">
-        {room.choices.slice(0,more?undefined:first).map(c => <button type="button" key={c.id} className="slip" aria-pressed={exact?.id === c.id} disabled={working} onClick={() => pick(c)}><b>{c.label}</b>{c.hint && <span>{c.hint}</span>}</button>)}
+        {choices.slice(0,more?undefined:first).map(c => <button type="button" key={c.id} className="slip" aria-pressed={exact?.id === c.id} disabled={working} onClick={() => pick(c)}><b>{c.label}</b>{c.hint && <span>{c.hint}</span>}</button>)}
       </div>
       {room.choices.length>first && <button type="button" className="expand-options" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'收起其他做法':'更多做法（'+(room.choices.length-first)+'）'}</button>}
     </>

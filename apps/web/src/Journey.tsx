@@ -25,6 +25,7 @@ export function JourneyCard({ room, fast, setFast }: { room: Room } & DicePref) 
       </dl>
       {journey.goal && <div className="jc-goal on-phone"><b>{journey.chapter || '眼下的目标'}</b><p>{journey.goal}</p></div>}
       {journey.boost && <p className="gm-says">占得先机 · 下次检定有奖励骰</p>}
+      {journey.ward && <p className="sub">{journey.ward === 'spent' ? '护心玉本局已经救过你一次。' : '护心玉可在战斗中抵挡一次致命伤。'}</p>}
       <h3>招式</h3>
       {journey.moves.length ? <ul className="jc-moves">{journey.moves.map((m, i) => <li key={`${i}:${m}`}>{m}</li>)}</ul> : <p className="sub">没有学过招式。</p>}
       {customOf(card).length > 0 && <><h3>自创</h3><OwnList list={customOf(card)} growth={room.growth} /></>}

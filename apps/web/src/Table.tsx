@@ -387,6 +387,11 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
     <div className={`tb ${watching ? 'watch' : ''}`} data-pane={pane}>
       <LeftPane room={room} />
       <section className="tc" ref={column}>
+        {room.battle && room.journey && !watching && <div className="battle-self">
+          <span>生命 {room.hp}/{room.maxHp}</span>
+          <span>真气 {room.journey.qi}/{room.journey.maxQi}</span>
+          {room.journey.ward && <span>护心玉{room.journey.ward === 'spent' ? '已碎' : '可用'}</span>}
+        </div>}
         {room.battle && <BattleBar battle={room.battle} aim={room.canAct && !watching ? aimOf(room, draft) : undefined} />}
         <div id="scroll" ref={scroller} onScroll={onScroll} onWheel={markScroll} onTouchMove={markScroll} onKeyDown={markScroll} onPointerDown={markScroll} tabIndex={0} aria-label="剧情">
           <div id="feed" ref={content} aria-live="polite" aria-relevant="additions">
@@ -417,7 +422,7 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
             <div className={`tabs ${tabs.length > 4 ? 'lots' : tabs.length > 3 ? 'many' : ''}`} role="tablist">{tabs.map(([k, t]) => <button type="button" role="tab" key={k} aria-selected={tab === k} className={k === 'chat' && unread ? 'new' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
             {tab === 'card' && (room.journey ? <JourneyCard room={room} fast={fast} setFast={setFast} /> : <CardTab room={room} fast={fast} setFast={setFast} />)}
             {tab === 'clue' && <ClueTab {...props} />}
-            {tab === 'map' && <MapTab places={notes.atlas} locate={locate} />}
+            {tab === 'map' && <MapTab seals={room.journey?.seals} places={notes.atlas} locate={locate} />}
             {tab === 'people' && <PeopleTab people={notes.people} locate={locate} />}
             {tab === 'ask' && canAsk && <AskTab desk={asks} />}
             {tab === 'chat' && <ChatTab {...props} draft={chatDraft} setDraft={setChatDraft} />}

@@ -1,3 +1,4 @@
+import { SummitCover } from './SummitArt';
 import { useId } from 'react';
 import type { Story } from './contract';
 import { storyOf } from './stories';
@@ -154,7 +155,7 @@ function CityCover({ dot, c }: { dot: string; c: string }) {
 export function Cover({ story }: { story: Story }) {
   const id = useSvgId('h');
   const info = storyOf(story), c = info.spot;
-  if (story !== 'train' && story !== 'tape' && story !== 'fog' && story !== 'pier' && story !== 'city' && story !== 'city2') {
+  if (story !== 'wushen' && story !== 'train' && story !== 'tape' && story !== 'fog' && story !== 'pier' && story !== 'city' && story !== 'city2') {
     return <span aria-hidden="true" className="generated-cover" style={{backgroundColor:c}}><small>TR Game</small><strong>{info.title}</strong><small>{info.genre}</small></span>
   }
   const dot = `url(#${id})`;
@@ -166,7 +167,7 @@ export function Cover({ story }: { story: Story }) {
         </pattern>
       </defs>
       <rect width="300" height="400" fill={PAPER} />
-      {story === 'city' || story === 'city2' ? <CityCover dot={dot} c={c} /> : story === 'fog' ? <FogCover dot={dot} c={c} /> : story === 'pier' ? <PierCover dot={dot} c={c} /> : story === 'train' ? <>
+      {story === 'wushen' ? <g style={{'--spot':c} as React.CSSProperties}><SummitCover dot={dot}/></g> : story === 'city' || story === 'city2' ? <CityCover dot={dot} c={c} /> : story === 'fog' ? <FogCover dot={dot} c={c} /> : story === 'pier' ? <PierCover dot={dot} c={c} /> : story === 'train' ? <>
       <circle cx="154" cy="158" r="112" fill={c}/>
       <path d="M0 0h300v96Q150 20 0 96z" fill={INK}/>
       <path d="M52 330V150q0-66 98-66t98 66v180z" fill={INK}/>

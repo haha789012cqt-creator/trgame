@@ -148,7 +148,7 @@ export function FlowDock({ room, flow, busy, command, telling, turn, draft, setD
       ask = { cta: draft.text.trim() ? '查看行动，草稿还在' : fighting ? '查看行动，该你出招' : '查看行动', body: (
         <>
           {head(title)}
-          <ActionForm key={turn} room={room} busy={busy} command={command} draft={draft} setDraft={setDraft} onSent={() => setOpen(false)} tucked={!fighting} blocked={blocked} />
+          <ActionForm key={turn} room={room} busy={busy} command={command} draft={draft} setDraft={setDraft} onSent={() => setOpen(false)} tucked={!fighting && room.story !== 'wushen'} blocked={blocked} />
           {blocked && others.length > 0 && <p className="sub hush">等{others.join('、')}说完就能提交，写好的内容会留着。</p>}
         </>
       ) };

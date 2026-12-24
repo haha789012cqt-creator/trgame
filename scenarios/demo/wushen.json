@@ -1,0 +1,56 @@
+{
+  "story": "wushen",
+  "edition": 2,
+  "cast": "jianghu",
+  "title": "武神秘境 · 试招演练",
+  "info": {
+    "genre": "武侠探险",
+    "time": "公开短演练",
+    "spot": "#32B69D",
+    "intro": ["沿山道学一招，再选先去石洞寻玉，还是直接上台。"]
+  },
+  "total": 20,
+  "scene": "山道",
+  "opening": ["一面练功碑立在山道上，碑下的脚印比人还大。"],
+  "truth": "演练用石狮由木轮驱动。",
+  "atlas": [
+    {"name":"山道","region":"前山","description":"石阶绕着松树通向练功坪。","terms":[]},
+    {"name":"练功坪","region":"前山","description":"石洞在东，北面是练武台。","terms":["练功坪"]},
+    {"name":"石洞","region":"前山","description":"洞顶有块松动的白石。","terms":["石洞"]},
+    {"name":"练武台","region":"山顶","description":"石狮脚下是可以转动的木轮。","terms":[]}
+  ],
+  "people": [],
+  "nodes": {
+    "start": {
+      "chapter":"试招","goal":"选一门功法，去练武台试招。","scene":"山道","art":"pilgrim","actors":"ABCD",
+      "prompt":"每人各学一招。",
+      "options":[
+        {"id":"power","label":"练透石劲","terms":["透石劲"],"effect":{"learn":"透石劲"}},
+        {"id":"swift","label":"练掠影步","terms":["掠影步"],"effect":{"learn":"掠影步"}}
+      ],
+      "steps":[{"next":"yard"}]
+    },
+    "yard":{
+      "chapter":"试招","goal":"决定是否先寻宝。","scene":"练功坪","art":"compass","actors":"lead",
+      "prompt":"去石洞还是上台？",
+      "options":[
+        {"id":"cave","label":"去石洞","terms":["石洞"],"when":"!taken"},
+        {"id":"fight","label":"上台试招","terms":["上台","试招"]}
+      ],
+      "steps":[{"when":"act:cave","next":"cache"},{"next":"duel"}]
+    },
+    "cache":{
+      "chapter":"试招","goal":"取玉后回到练功坪。","scene":"石洞","art":"grotto","actors":"lead",
+      "prompt":"白石下一块玉能替人挡一次致命攻击。",
+      "options":[{"id":"jade","label":"拿玉返回","terms":["拿玉"],"effect":{"grant":"护心玉"}}],
+      "steps":[{"set":"taken","camp":{"hp":1,"qi":1},"next":"yard"}]
+    },
+    "duel":{
+      "chapter":"试招","goal":"打倒石狮。","scene":"练武台","art":"summit","actors":"ABCD","cost":1,
+      "prompt":"留意蓄力，先手掩护可打断。全员倒下将受困。",
+      "encounter":{"name":"试招石狮","hp":5,"extra":3,"moves":[{"text":"咆哮","damage":1},{"text":"撞击","heavy":true,"damage":2}],"foes":[{"name":"石狮","hp":5,"attack":40,"dodge":15,"armor":1,"dex":42}]},
+      "options":[{"id":"guard","label":"提早掩护","effect":{"guard":2,"swift":true,"expose":true}},{"id":"rest","label":"调息","effect":{"recover":2}}],
+      "steps":[{"end":"试招归来","exit":"escaped","say":"石狮静止。所有人已回到山下。"}]
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { summitScenes } from './SummitArt';
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { INK, PAPER, useSvgId } from './art';
 import type { Illustration } from './contract';
@@ -214,6 +215,7 @@ function Dawn({ dot }: { dot: string }) {
 }
 
 const SCENES: Record<Illustration, { name: string; alt: string; draw: (p: { dot: string }) => ReactNode }> = {
+  ...summitScenes,
   gate: { name: '古城门', alt: '高大的城门立在城墙正中，门洞里透着火光，城门内外都有行尸的影子。', draw: Gate },
   yard: { name: '小院', alt: '屋子在左，院墙围着，院子当中支着晾衣架，几块布垂下来。', draw: Yard },
   clinic: { name: '医馆', alt: '左边是药柜、诊案和格子窗，右边是一条立着柱子的长廊。', draw: Clinic },

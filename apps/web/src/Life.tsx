@@ -26,14 +26,14 @@ function earlyTales(hero: Hero): string[] {
   return hero.tales.slice(0, Math.max(0, hero.tales.length - (hero.life?.length ?? 0)));
 }
 
-interface Chapter { title: string; text: string; date?: string; ending?: string; reason?: string; fate?: Fate; code?: string }
+interface Chapter { learned?: string[]; title: string; text: string; date?: string; ending?: string; reason?: string; fate?: Fate; code?: string }
 
 /** 生平：来历是第一章，之后一局一章 */
 export function Life({ card, hero }: { card: Card; hero: Hero }) {
   const list: Chapter[] = [
     { title: '来历', text: card.bio?.trim() || '没有写过来历。' },
     ...earlyTales(hero).map(text => ({ title: '旧日经历', text })),
-    ...(hero.life ?? []).map(e => ({ title: e.title, text: e.text, date: e.date, ending: e.ending, reason: e.reason, fate: e.fate, code: e.code })),
+    ...(hero.life ?? []).map(e => ({ learned: e.learned, title: e.title, text: e.text, date: e.date, ending: e.ending, reason: e.reason, fate: e.fate, code: e.code })),
   ];
   return (
     <ol className="life">
@@ -48,6 +48,7 @@ export function Life({ card, hero }: { card: Card; hero: Hero }) {
               </summary>
               {c.ending && <p className="life-end">{c.ending}</p>}
               {c.text && <p className="life-text">{c.text}</p>}
+              {!!c.learned?.length && <p className="life-why"><b>习得</b>{c.learned.join('、')}</p>}
               {c.reason && <p className="life-why"><b>去向</b>{c.reason}</p>}
               {code && <button type="button" className="link" onClick={() => goRoom(code)}>回看这一局</button>}
             </details>

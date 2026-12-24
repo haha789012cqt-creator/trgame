@@ -41,7 +41,7 @@ test(
     }
     for (const path of ['heroes', 'history', 'history/AAAAAA/export']) await call(-1, path, undefined, 401)
     const home = await call<Home>(0, 'home')
-    assert.deepEqual(Object.keys(home.catalog), ['city2'])
+    assert.deepEqual(Object.keys(home.catalog), ['wushen', 'city2'])
     await call(0, 'rooms', { story: 'city', nick: '旧' }, 404)
     await call(0, 'rooms', { story: 'pier', nick: '旧' }, 404)
     const { rules } = await call<Roster>(0, 'heroes')

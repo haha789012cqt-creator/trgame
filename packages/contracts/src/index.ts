@@ -243,6 +243,20 @@ export const illustrations = [
   'tower',
   'tunnel',
   'dawn',
+  'pilgrim',
+  'compass',
+  'forest',
+  'forge',
+  'falls',
+  'belfry',
+  'grotto',
+  'orchard',
+  'quarry',
+  'library',
+  'crag',
+  'mirror',
+  'reliquary',
+  'summit',
 ] as const
 export type Illustration = (typeof illustrations)[number]
 export type Defense = 'dodge' | 'counter'

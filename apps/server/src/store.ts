@@ -51,11 +51,13 @@ const makeCode = () => Array.from({ length: 6 }, () => charset[randomInt(charset
 const packDir =
   process.env.TR_PACKS ||
   (process.env.TR_TEST_DB !== 'yes' &&
-  (existsSync('scenarios/private/city.json') || existsSync('scenarios/private/city2.json'))
+  (existsSync('scenarios/private/wushen.json') ||
+    existsSync('scenarios/private/city.json') ||
+    existsSync('scenarios/private/city2.json'))
     ? 'scenarios/private'
     : 'scenarios/demo')
 const { packs, retired } = loadLibrary(packDir)
-const priority = (id: string) => (id === 'city' || id === 'city2' ? 0 : 1)
+const priority = (id: string) => (id === 'wushen' ? -1 : id === 'city' || id === 'city2' ? 0 : 1)
 const books = Object.fromEntries(
   Object.values(packs)
     .sort((a, b) => priority(a.story) - priority(b.story) || a.story.localeCompare(b.story))

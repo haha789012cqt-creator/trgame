@@ -62,7 +62,7 @@ function Book({ story, homeName, onClose }: { story: Story; homeName: string; on
         <div className="leaf"><Cover story={story} /></div>
         <form className="page" onSubmit={create}>
           <FlowTag story={story} />
-          <h2>{s.title}</h2>
+          <h2 tabIndex={-1}>{s.title}</h2>
           <p className="sub">{factsOf(s)}</p>
           <div className="intro">{s.intro.map(p => <p key={p}>{p}</p>)}</div>
           {isFlow(story) && <p>故事会自己往下走。想说什么、想做什么，随时举手插进去。</p>}
