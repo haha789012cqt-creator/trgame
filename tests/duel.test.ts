@@ -89,3 +89,14 @@ test('unarmed ordinary and hard damage have separate formulas, critical dodge gr
   assert.match(hard.get().feed.find((x) => x.damage)!.damage!.formula, /1D4/)
   assert.equal(hard.get().journey?.boost, true)
 })
+
+test('a trained alternative for dodging can be used in defence without stacking both chances', () => {
+  const { g, play, get } = duel({ dex: 90 })
+  g.players[0].card!.custom = [
+    { name: '折柳步', kind: 'skill', basis: '闪避', description: '斜移一步避开正面冲撞', value: 70 },
+  ]
+  play('submit', { choice: 'guard' }, [1, 4, 2, 2])
+  const roll = get().feed.find((x) => x.mine && x.roll)?.roll
+  assert.equal(roll?.what, '折柳步')
+  assert.equal(roll?.skill, 70)
+})

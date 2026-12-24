@@ -233,7 +233,11 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
   function strike(f: Foe, pc: Player, move: Encounter['moves'][number]) {
     const r = test(f.name, move.text, f.attack, b.round >= 5 ? 1 : 0)
     const counter = g.pending[pc.seat!].defense === 'counter'
-    const skill = counter ? '格斗' : '闪避'
+    const basis = counter ? '格斗' : '闪避'
+    const value = (k: string) => checkValue(pc.card!, g.cast, k, pc.progress!.growth)
+    const skill = (pc.card!.custom ?? [])
+      .filter((c) => c.basis === basis)
+      .reduce((best, c) => (value(c.name) > value(best) ? c.name : best), basis)
     const defense = attempt(pc, skill, defendPenalty(pc) + (guard && !counter ? 1 : 0))
     const a = tier[r.level],
       d = tier[defense.level]
