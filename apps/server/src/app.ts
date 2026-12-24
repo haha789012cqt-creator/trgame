@@ -136,6 +136,21 @@ export async function serve(port: number, legacyFixtures = false, testingModel?:
     @Get('home') async home(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
       return db.home(await who(r, res, true))
     }
+    @Get('admin/rooms') async directory(
+      @Req() r: Request,
+      @Res({ passthrough: true }) res: Response,
+      @Query() query: unknown,
+    ) {
+      return db.adminList(await who(r, res), query)
+    }
+    @Get('admin/rooms/:code') async observe(
+      @Req() r: Request,
+      @Res({ passthrough: true }) res: Response,
+      @Param('code') id: string,
+    ) {
+      const member = await who(r, res)
+      return db.adminWatch(member, code.parse(id))
+    }
     @Get('heroes') async roster(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
       return db.heroes((await who(r, res)).uid)
     }
@@ -283,6 +298,11 @@ export async function serve(port: number, legacyFixtures = false, testingModel?:
     try {
       const user = await identity(socket.request.headers.cookie || '')
       ensure(user.loggedIn, '请先登录', 401)
+      if (socket.handshake.auth?.adminWatch !== undefined) {
+        const room = code.parse(socket.handshake.auth.adminWatch)
+        await db.adminWatch(user, room)
+        socket.data.adminWatch = room
+      }
       socket.data.uid = user.uid
       next()
     } catch {
@@ -291,6 +311,16 @@ export async function serve(port: number, legacyFixtures = false, testingModel?:
   })
   io.on('connection', (socket) => {
     const uid = socket.data.uid as string
+    if (socket.data.adminWatch) {
+      // Subscribe to public change hints only. Never attach this observer to the player scheduler.
+      socket.join('watch:' + socket.data.adminWatch)
+      const recheck = setInterval(async () => {
+        const account = await identity(socket.request.headers.cookie || '').catch(() => null)
+        if (account?.uid !== uid || !account?.admin) socket.disconnect(true)
+      }, 30000)
+      socket.once('disconnect', () => clearInterval(recheck))
+      return
+    }
     socket.join(uid)
     const active = code.safeParse(socket.handshake.auth?.code)
     if (active.success) {

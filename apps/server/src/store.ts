@@ -1,3 +1,4 @@
+import { requireRoomAdmin, directory } from './management.js'
 import { assess, conclude } from './referee.js'
 import { type Ask } from './gm.js'
 import { type Hero } from '../../../packages/contracts/src/index.js'
@@ -239,6 +240,15 @@ export class Store {
     if (verify) await verify()
     return { answer }
   }
+  adminList(account: Identity, query: unknown) {
+    requireRoomAdmin(account)
+    return directory(this.pool, books, query, (code) => this.playback.connected(code))
+  }
+  async adminWatch(account: Identity, code: string) {
+    requireRoomAdmin(account)
+    const g = await lookup(this.pool, code)
+    return view(g, packs[g.story], null, false, this.playback.connected(code))
+  }
   async home(person: Identity): Promise<Home> {
     if (!person.loggedIn) return { catalog, name: '', loggedIn: false, rooms: [], ai: false }
     const { rows } = await this.pool.query(
@@ -272,6 +282,7 @@ export class Store {
     return {
       catalog,
       archived,
+      admin: person.admin,
       accountKey: hash('library:' + person.uid).slice(0, 24),
       name: person.name,
       loggedIn: person.loggedIn,

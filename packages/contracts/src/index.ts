@@ -122,6 +122,7 @@ export type Room = {
   ai: boolean
 }
 export type Home = {
+  admin?: boolean
   catalog: Record<string, StoryInfo>
   archived?: Record<string, StoryInfo>
   accountKey?: string
@@ -256,3 +257,15 @@ export type Damage = {
   loss: number
   target: string
 }
+export type AdminRoomEntry = {
+  code: string
+  story: string
+  title: string
+  phase: Room['phase']
+  updated: string
+  count: number
+  online: number
+  scene: string
+  ending?: string
+}
+export type AdminPage = { entries: AdminRoomEntry[]; next?: string; counts: Record<Room['phase'], number> }

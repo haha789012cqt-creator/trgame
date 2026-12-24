@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { ensure, GameError } from '../../../packages/game-core/src/error.js'
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex')
-export type Identity = { uid: string; name: string; loggedIn: boolean }
+export type Identity = { uid: string; name: string; loggedIn: boolean; admin?: true }
 function cookie(raw: string, name: string) {
   return raw
     .split(';')
@@ -22,12 +22,20 @@ export async function identity(raw: string): Promise<Identity> {
     ensure(response, '登录暂不可用，请稍后再试', 503)
     if (response.status === 401) throw new GameError('账号会话已失效，请返回主站重新登录或退出', 401)
     ensure(response.ok, '账号核验失败', 503)
-    const user = (await response.json()) as { is_active: boolean; id: number; display_name: string }
-    ensure(user.is_active && Number.isSafeInteger(user.id), '此账号不可用', 403)
+    const user = (await response.json()) as {
+      is_active: boolean
+      id: number
+      display_name: string
+      permissions?: unknown
+    }
+    ensure(user.is_active === true && Number.isSafeInteger(user.id), '此账号不可用', 403)
     return {
       uid: hash('kotobit:' + user.id),
       name: String(user.display_name).slice(0, 24),
       loggedIn: true,
+      ...(Array.isArray(user.permissions) && user.permissions.includes('admin.access')
+        ? { admin: true as const }
+        : {}),
     }
   }
   return { uid: '', name: '', loggedIn: false }
@@ -38,10 +46,7 @@ export async function identity(raw: string): Promise<Identity> {
 export async function signIn(account: string, password: string, raw: string) {
   const base = process.env.IDENTITY_URL
   ensure(base, '账号服务尚未配置', 503)
-  const table = JSON.parse(process.env.TR_ALIASES || '{}') as Record<
-    string,
-    { phone: string; id: number }
-  >
+  const table = JSON.parse(process.env.TR_ALIASES || '{}') as Record<string, { phone: string; id: number }>
   const name = account.trim().toLowerCase()
   const alias = Object.hasOwn(table, name) ? table[name] : undefined
   const phone = alias?.phone || name
@@ -52,9 +57,7 @@ export async function signIn(account: string, password: string, raw: string) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(previous && /^[\w.-]{10,500}$/.test(previous)
-        ? { cookie: 'kotobit_session=' + previous }
-        : {}),
+      ...(previous && /^[\w.-]{10,500}$/.test(previous) ? { cookie: 'kotobit_session=' + previous } : {}),
     },
     body: JSON.stringify({ phone, password }),
     redirect: 'error',
@@ -64,7 +67,7 @@ export async function signIn(account: string, password: string, raw: string) {
   ensure(res.ok, denied, 401)
   const user = (await res.json()) as { id: number; is_active: boolean }
   ensure(
-    user.is_active && Number.isSafeInteger(user.id) && (!alias || user.id === alias.id),
+    user.is_active === true && Number.isSafeInteger(user.id) && (!alias || user.id === alias.id),
     denied,
     401,
   )

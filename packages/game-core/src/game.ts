@@ -585,11 +585,18 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
     settleHeroes(g, digit)
   }
 }
-export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<string> = new Set()): Room {
-  const member = g.players.find((x) => x.uid === uid)
+// null is the explicitly authorised, passive room-management view. It has no seat.
+export function view(
+  g: Game,
+  p: Pack,
+  uid: string | null,
+  ai: boolean,
+  online: Set<string> = new Set(),
+): Room {
+  const member = uid === null ? undefined : g.players.find((x) => x.uid === uid)
   const spectator = !member
   ensure(
-    member || g.phase !== 'lobby' || g.players.length === seats(g.cast).length,
+    uid === null || member || g.phase !== 'lobby' || g.players.length === seats(g.cast).length,
     '请输入昵称加入房间',
     403,
   )
@@ -611,7 +618,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
   })
   const list = g.players.map((u) => ({
     id: u.id,
-    nick: u.nick,
+    nick: uid === null ? u.card?.name || '旁席' : u.nick,
     seat: u.seat,
     hp: u.progress?.hp,
     maxHp: u.progress?.maxHp,
@@ -624,7 +631,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
   }))
   return {
     code: g.code,
-    journey: journey(g, p, m),
+    journey: uid === null ? undefined : journey(g, p, m),
     flow: flowView(g, p, seat),
     story: g.story,
     version: g.version,
@@ -701,7 +708,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     ending: g.ending,
     summary: g.summary,
     votes: spectator ? undefined : g.votes.length,
-    voted: g.votes.includes(uid),
+    voted: !!uid && g.votes.includes(uid),
     reveal: !spectator && g.phase === 'end' && g.votes.length === g.players.length ? p.truth : undefined,
     ai,
   }

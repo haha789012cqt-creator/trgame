@@ -14,8 +14,11 @@ export class Playback {
   private rooms = new Map<string, Audience>()
   constructor(private readonly tick: (code: string, present: (g: Game) => boolean) => Promise<Game>) {}
 
+  connected(code: string) {
+    return new Set(this.rooms.get(code)?.connections.values())
+  }
   attach(g: Game, uid: string, id: string) {
-    if ((g.cast !== 'travellers' && g.cast !== 'jianghu') || !g.players.some((m) => m.uid === uid)) return
+    if (!g.players.some((m) => m.uid === uid)) return
     const room = this.rooms.get(g.code) ?? { connections: new Map<string, string>(), version: -1 }
     this.rooms.set(g.code, room)
     room.connections.set(id, uid)
