@@ -45,16 +45,20 @@ const packDir =
   (process.env.TR_TEST_DB !== 'yes' && existsSync('scenarios/private/city.json')
     ? 'scenarios/private'
     : 'scenarios/demo')
-const load = (story: Story) =>
-  verifyPack(packSchema.parse(JSON.parse(readFileSync(filepath(packDir, story + '.json'), 'utf8'))), story)
-const packs = Object.fromEntries(
-  readdirSync(packDir)
-    .filter((f) => /^[a-zA-Z][\w-]*\.json$/.test(f))
-    .map((file) => {
-      const id = file.slice(0, -5)
-      return [id, load(id)]
-    }),
-)
+// Archive data is needed to read the original version of existing rooms.
+// The four retired IDs also stay closed on an older flat deployment layout.
+const retired = new Set(['train', 'tape', 'fog', 'pier'])
+const packs: Record<string, ReturnType<typeof verifyPack>> = Object.create(null)
+for (const dir of [packDir, filepath(packDir, 'archive')]) {
+  if (dir !== packDir && !existsSync(dir)) continue
+  for (const file of readdirSync(dir)) {
+    if (!/^[a-zA-Z][\w-]*\.json$/.test(file)) continue
+    const id = file.slice(0, -5)
+    ensure(!Object.hasOwn(packs, id), '剧本编号重复：' + id)
+    packs[id] = verifyPack(packSchema.parse(JSON.parse(readFileSync(filepath(dir, file), 'utf8'))), id)
+    if (dir !== packDir) retired.add(id)
+  }
+}
 const priority = (id: string) => (id === 'city' ? 0 : 1)
 const books = Object.fromEntries(
   Object.values(packs)
@@ -80,7 +84,6 @@ const books = Object.fromEntries(
       ]
     }),
 )
-const retired = new Set(['train', 'tape', 'fog', 'pier'])
 const catalog = Object.fromEntries(Object.entries(books).filter(([k]) => !retired.has(k)))
 const archived = Object.fromEntries(Object.entries(books).filter(([k]) => retired.has(k)))
 const revision = (story: Story) => hash(JSON.stringify(packs[story]))
