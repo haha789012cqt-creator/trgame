@@ -11,6 +11,7 @@ export type Personal = {
   qi: number
   maxQi: number
   memories: string[]
+  deeds?: string[]
   marks: string[]
   gains: Record<string, number>
   outcome?: string

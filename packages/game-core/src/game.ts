@@ -43,11 +43,13 @@ export type Player = {
   seat?: string
   card?: Card
   luck?: number
+  plan?: Plan
   admission?: string
   hero?: Hero
   personal?: Personal
   progress?: Progress
 }
+export type Plan = { id: string; text: string; skill?: string }
 export type Move = {
   custom?: string
   defense?: Defense
@@ -87,6 +89,7 @@ export type Game = {
 }
 export type Cmd = {
   type: string
+  proposal?: Plan
   target?: string
   defense?: Defense
   heroId?: string
@@ -169,6 +172,16 @@ export function options(g: Game, p: Pack, seat: string): Option[] {
       matches(tags, o.when) &&
       (!o.effect?.use || at(g, seat).progress?.items.includes(o.effect.use)),
   )
+  if (n.trial && pc.plan?.id === 'creative' && pc.plan.skill) {
+    const step = pc.plan
+    visible.unshift({
+      id: 'creative',
+      label: '照此做 · ' + step.text.slice(0, 80),
+      hint: step.skill + ' · ' + n.trial.difficulty,
+      terms: ['照此做'],
+      effect: { skill: step.skill },
+    })
+  }
   if (!p.edition || !pc.card?.custom?.length) return visible
   const variants = visible.flatMap((o) =>
     pc.card!.custom!.flatMap((x, i) =>
@@ -327,6 +340,7 @@ export function advance(g: Game, p: Pack, digit: Digit, now: number) {
 function enter(g: Game, p: Pack, digit: Digit, now: number) {
   if (g.cast === 'travellers' || g.cast === 'jianghu') {
     g.pending = {}
+    for (const u of g.players) delete u.plan
     g.flow = nextWindow(g)
     beginScene(g, p, digit, now)
     return
@@ -407,6 +421,15 @@ function communicate(g: Game, m: Player, c: Cmd) {
   )
 }
 function reply(g: Game, p: Pack, seat: string, c: Cmd, digit: Digit, reaction?: string) {
+  if (c.proposal) {
+    const actor = at(g, seat)
+    ensure(
+      c.choice === '@roleplay' && c.text && p.nodes[g.node].actors === 'lead' && g.flow?.lead === seat,
+      '计划已过期，请重新说明。',
+      409,
+    )
+    actor.plan = c.proposal
+  }
   const gift = c.text && handover(g, seat, c.text)
   if (gift) {
     const { giver, recipient, item } = gift

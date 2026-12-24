@@ -41,7 +41,8 @@ test(
     }
     for (const path of ['heroes', 'history', 'history/AAAAAA/export']) await call(-1, path, undefined, 401)
     const home = await call<Home>(0, 'home')
-    assert.deepEqual(Object.keys(home.catalog), ['city'])
+    assert.deepEqual(Object.keys(home.catalog), ['city2'])
+    await call(0, 'rooms', { story: 'city', nick: '旧' }, 404)
     await call(0, 'rooms', { story: 'pier', nick: '旧' }, 404)
     const { rules } = await call<Roster>(0, 'heroes')
     const data = { requestId: randomUUID(), card: rules.templates[0] }
@@ -52,7 +53,7 @@ test(
     await call(1, 'heroes', update, 404)
     const edit = await call<Hero>(0, 'heroes', update)
     await call(0, 'heroes', update, 409)
-    const make = async (i = 0) => call(i, 'rooms', { story: 'city', nick: '客' })
+    const make = async (i = 0) => call(i, 'rooms', { story: 'city2', nick: '客' })
     const x = await make(),
       y = await make()
     const url = 'rooms/' + x.code,
@@ -133,7 +134,7 @@ test(
       return r.json()
     }
     const first = await ask('rooms', 'train')
-    await Promise.all(Array.from({ length: 25 }, () => ask('rooms', 'city')))
+    await Promise.all(Array.from({ length: 25 }, () => ask('rooms', 'city2')))
     const list = []
     let page = await ask('history')
     for (let i = 0; i < 4; i++) {

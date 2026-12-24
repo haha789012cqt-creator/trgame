@@ -79,7 +79,7 @@ test(
     assert.equal(calls.length, 2)
     await call('heroes', { card: newCard }, 409)
     const open = async () =>
-      'rooms/' + (await call('rooms', { story: 'city', nick: '练习' })).code + '/command'
+      'rooms/' + (await call('rooms', { story: 'city2', nick: '练习' })).code + '/command'
     const a = await open(),
       b = await open()
     const ready = { type: 'ready', heroId: h.id, revision: h.revision }
@@ -196,3 +196,108 @@ test('a fact of death cannot be undone by a GM or by winning the team ending', a
     'dead',
   )
 })
+
+test('the biography never passes a proposed but abandoned method as history', async () => {
+  const { lifeEvidence } = await import('../apps/server/src/referee.js')
+  const { packSchema } = await import('../packages/game-core/src/pack.js')
+  const { open, command } = await import('../packages/game-core/src/game.js')
+  const p = packSchema.parse({
+    story: 'river',
+    cast: 'jianghu',
+    scene: '渡口',
+    title: '沿江',
+    total: 2,
+    truth: '',
+    opening: [],
+    nodes: {
+      start: {
+        actors: 'lead',
+        prompt: '坐船吗',
+        options: [{ id: 'bridge', label: '从桥上走', effect: { pass: '平安过桥' } }],
+        steps: [{ end: '脱险', say: '顺利抵达对岸。' }],
+      },
+    },
+  })
+  const g = open(p, 'DEMO22', 'u', '客')
+  command(g, p, 'u', { type: 'ready', seat: 'A', card: heroRules.templates[0] }, () => 1)
+  command(g, p, 'u', { type: 'start' }, () => 1)
+  command(
+    g,
+    p,
+    'u',
+    { type: 'submit', round: 1, text: '我想扎竹排', choice: '@roleplay' },
+    () => 1,
+    '要这样做吗？',
+  )
+  command(g, p, 'u', { type: 'submit', round: 1, choice: 'bridge' }, () => 1)
+  const pc = g.players[0]
+  const evidence = lifeEvidence(g, pc, {
+    fate: 'pending',
+    date: '2026',
+    title: p.title,
+    text: '',
+    reason: '到岸',
+    pending: true,
+    code: g.code,
+    ending: g.ending!,
+  })
+  assert.doesNotMatch(JSON.stringify(evidence), /竹排|赎回|老马/)
+  assert.match(JSON.stringify(evidence), /过桥/)
+})
+
+test(
+  'concurrent reservations honour the same hero lock, legacy survival needs a GM and no legacy clone can double-seat',
+  { skip: process.env.TR_TEST_DB !== 'yes' },
+  async (t) => {
+    assert.ok(process.env.PGDATABASE?.endsWith('_test'))
+    const { Pool } = await import('pg')
+    const db = new Pool()
+    t.after(() => db.end())
+    const cookie = (await useProvider(t))(Math.floor(Math.random() * 1000000) + 61000000)
+    const app = await serve(0, false, async (_s, q) =>
+      JSON.stringify(
+        (q as { task: string }).task === 'life'
+          ? {
+              verdict: 'escaped',
+              reason: '到达对岸',
+              text: '他从桥头涉过了水沟，平安离开。',
+              evidence: ['ending'],
+            }
+          : { allow: true, reason: '可以入场' },
+      ),
+    )
+    t.after(() => app.close())
+    async function call(path: string, body?: object) {
+      const r = await fetch(app.url + '/api/' + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { cookie, origin: app.url, 'content-type': 'application/json' },
+        body: body ? JSON.stringify({ requestId: randomUUID(), ...body }) : undefined,
+      })
+      return { status: r.status, data: await r.json() }
+    }
+    const h = (await call('heroes', { card: newCard })).data
+    const rooms = await Promise.all(
+      [1, 2].map(
+        async () =>
+          'rooms/' + (await call('rooms', { story: 'city2', nick: '同行' })).data.code + '/command',
+      ),
+    )
+    const prepared = await Promise.all(
+      rooms.map((r) => call(r, { type: 'ready', heroId: h.id, revision: 1 })),
+    )
+    assert.deepEqual(prepared.map((x) => x.status).sort(), [200, 409])
+    const i = prepared.findIndex((x) => x.status === 200)
+    await call(rooms[i], { type: 'start' })
+    assert.equal((await call(rooms[i], { type: 'submit', round: 1, choice: 'cross' })).data.phase, 'end')
+    await db.query("UPDATE heroes SET fate=NULL,life='[]',lost=false WHERE id=$1", [h.id])
+    const prior = (await call('heroes')).data.heroes[0]
+    assert.equal(prior.fate, 'pending')
+    assert.equal(
+      (await call(rooms[1 - i], { type: 'ready', heroId: h.id, revision: prior.revision })).status,
+      409,
+    )
+    const verdict = await call('heroes/' + h.id + '/resolve', {})
+    assert.equal(verdict.data.fate, 'escaped')
+    assert.equal(verdict.data.life.length, 1)
+  },
+)

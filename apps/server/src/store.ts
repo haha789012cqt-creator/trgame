@@ -3,7 +3,8 @@ import { type Ask } from './gm.js'
 import { type Hero } from '../../../packages/contracts/src/index.js'
 import { handover } from '../../../packages/game-core/src/journey.js'
 import { existsSync } from 'node:fs'
-import { explain } from './speech.js'
+import { consult, type Exchange } from './consult.js'
+import { activeStats } from '../../../packages/game-core/src/cards.js'
 import { heroRules, validateHero } from '../../../packages/game-core/src/wuxia.js'
 import {
   bindHero,
@@ -172,6 +173,7 @@ export class Store {
     return this.once('life:' + uid + ':' + id, id, async () => {
       const h = await owned(this.pool, uid, id, false)
       const last = h.life?.at(-1)
+      ensure(last || h.fate !== 'pending', '未找到匹配的旧局结局，保留待裁定状态。', 409)
       if (!last?.pending) return h
       const g = await lookup(this.pool, last.code)
       const actor = player(g, uid)
@@ -191,7 +193,35 @@ export class Store {
   export(uid: string, code: string, personal: boolean) {
     return exportJourney(this.pool, uid, code, books, personal)
   }
-  async ask(code: string, uid: string, text: string) {
+  private conversations = new Map<string, { digest: string; reply: Promise<{ answer: string }> }>()
+  async question(
+    code: string,
+    uid: string,
+    input: { requestId: string; text: string; history?: Exchange[] },
+    verify: () => Promise<void>,
+  ) {
+    const key = uid + ':' + input.requestId,
+      digest = hash(JSON.stringify({ code, ...input })),
+      prev = this.conversations.get(key)
+    if (prev) {
+      ensure(digest === prev.digest, '重复提问的内容不一致。', 409)
+      return prev.reply
+    }
+    const reply = this.ask(code, uid, input.text, input.history, verify)
+    this.conversations.set(key, { digest, reply })
+    try {
+      return await reply
+    } finally {
+      this.conversations.delete(key)
+    }
+  }
+  async ask(
+    code: string,
+    uid: string,
+    text: string,
+    previous: Exchange[] = [],
+    verify?: () => Promise<void>,
+  ) {
     const g = await lookup(this.pool, code)
     const m = player(g, uid)
     ensure(m.seat && g.phase === 'play', '请先入场。', 403)
@@ -199,13 +229,15 @@ export class Store {
     const visibleFacts = g.feed.filter(
       (l) => !l.seat && !l.to && !l.improv && !l.question && !l.segment && !l.roll && l.who !== 'AI 主持',
     )
-    return {
-      answer: explain(
-        v,
-        text,
-        visibleFacts.map((l) => (l.who === '主持' ? '' : l.who + '：') + l.text),
-      ),
-    }
+    const answer = await consult(
+      v,
+      text,
+      previous,
+      visibleFacts.map((l) => (l.who === '主持' ? '' : l.who + '：') + l.text),
+      this.judge,
+    )
+    if (verify) await verify()
+    return { answer }
   }
   async home(person: Identity): Promise<Home> {
     if (!person.loggedIn) return { catalog, name: '', loggedIn: false, rooms: [], ai: false }
@@ -347,7 +379,7 @@ export class Store {
         if (verify) await verify()
       }
     }
-    let observed: string | undefined, reaction: string | undefined
+    let observed: string | undefined, reaction: string | undefined, planRevision: string | undefined
     const speaking = type === 'intervene'
     if (speaking) ensure(input.text && !input.choice, '请直接说出想做的事')
     if ((type === 'submit' || speaking) && input.code && input.text) {
@@ -380,6 +412,14 @@ export class Store {
         let status = 'failed'
         try {
           const expedition = g.cast === 'jianghu'
+          const pc = player(g, uid)
+          const skills = pc.card
+            ? {
+                ...activeStats(pc.card, g.cast, pc.progress?.growth),
+                ...Object.fromEntries(heroRules.attributes.map((a, i) => [a, pc.card!.attr[i]])),
+              }
+            : {}
+          if (expedition) planRevision = JSON.stringify(pc.plan ?? null)
           const facts = g.feed
             .filter(
               (l) =>
@@ -387,7 +427,7 @@ export class Store {
             )
             .slice(expedition ? -14 : -7)
             .map((l) => (g.flow && l.who !== '主持' ? l.who + '：' + l.text : l.text))
-          const decision = await decide(input.text, choices, model, {
+          const decision = await decide(input.text, choices, this.judge, {
             story: g.story,
             seat,
             scene: g.flow?.scene || n.scene || p.scene,
@@ -396,6 +436,27 @@ export class Store {
             ...(expedition
               ? {
                   adventure: true,
+                  skills,
+                  gear: pc.progress?.items,
+                  qi: pc.personal?.qi,
+                  plan: pc.plan,
+                  dialogue: g.feed
+                    .filter((l) => l.improv && !l.to && Number(l.id) >= Number(g.flow?.fromId))
+                    .slice(-4)
+                    .map((l) => l.text),
+                  trial:
+                    n.trial && !speaking
+                      ? {
+                          goal: n.trial.goal,
+                          difficulty: n.trial.difficulty,
+                          skills: [
+                            ...n.trial.skills,
+                            ...(pc.card?.custom ?? [])
+                              .filter((x) => n.trial!.skills.includes(x.basis))
+                              .map((x) => x.name),
+                          ].filter((k) => Object.hasOwn(skills, k) && skills[k] > 0),
+                        }
+                      : undefined,
                   goal: n.goal,
                   memory: g.players.find((u) => u.uid === uid)?.personal?.memories.slice(-12),
                 }
@@ -413,7 +474,7 @@ export class Store {
                 }
               : undefined,
           })
-          if (model && verify) await verify()
+          if (this.judge && verify) await verify()
           if (expedition && decision.source === 'clarify') {
             throw new GameError(
               '请说明对象和手段，或展开「需要提示」选择做法。本次没有结算。',
@@ -422,12 +483,13 @@ export class Store {
             )
           }
           action.choice = decision.id
+          action.proposal = decision.plan
           reaction = decision.line
           status = decision.source
         } catch (e) {
           if (e instanceof GameError && e.reason === 'question') {
             status = 'question'
-            const { answer } = await this.ask(input.code, uid, input.text)
+            const { answer } = await this.ask(input.code, uid, input.text, [], verify)
             throw new GameError(answer, 422, 'question')
           }
           status = e instanceof GameError ? 'reject_' + e.status : 'provider_error'
@@ -480,6 +542,12 @@ export class Store {
         if (g.cast === 'jianghu' && (type === 'unready' || type === 'leave')) await releaseHero(db, g, uid)
         if (type === 'join') join(g, uid, action.nick!)
         else {
+          if (planRevision !== undefined)
+            ensure(
+              JSON.stringify(player(g, uid).plan ?? null) === planRevision,
+              '行动计划已经改变，请重看。',
+              409,
+            )
           if (observed !== undefined)
             ensure(
               JSON.stringify(g.pending[player(g, uid).seat!] ?? null) === observed,

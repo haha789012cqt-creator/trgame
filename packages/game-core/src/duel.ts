@@ -337,6 +337,8 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
       dest.hp += add
       tell(ally.card!.name + ' 恢复 ' + add + ' 点生命。')
     }
+    if (pc.personal)
+      (pc.personal.deeds ??= []).push((g.flow?.scene ?? e.name) + ' · ' + intent.label + '成功')
     if (fx.damage) {
       const armor = grade === 4 ? 0 : target.armor
       damage(pc.card!.name, target.name, target, weaponDie(pc, intent.id, grade), grade, armor, pc)

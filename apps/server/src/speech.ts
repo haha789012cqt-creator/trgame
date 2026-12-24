@@ -33,13 +33,24 @@ export function aside(v: string) {
   )
 }
 export function checkSpeech(s: string) {
+  if (
+    /(?:恢复|回复|回满|增加|获得|补满|加了|提升)[了我自己]*[0-9一二三四五六七八九十]+[点格]?(?:真气|内力|生命|血)|(?:真气|内力|生命)[+＋]\d/.test(
+      s,
+    )
+  )
+    throw new GameError('资源由实际行动结算。请单独声明调息或取物，不能指定恢复点数。', 422, 'impossible')
   if (godlike(s)) throw new GameError(mortal, 422, 'impossible')
   if (aside(s))
     throw new GameError('这是场外询问。点「问主持」查看当前处境，行动和时间都未消耗。', 422, 'question')
 }
-export function checkCapability(s: string, options: { label: string; terms?: string[] }[]) {
+export function checkCapability(
+  s: string,
+  options: { label: string; terms?: string[] }[],
+  gear?: string[],
+) {
   if (inquiry(s) || refusal(s)) return
   const key = s.match(/断浪刀|回风剑|踏石步|推山式|行气疗伤|飞蝗石|金疮药|水袋|麻绳|飞镖|火折子/)?.[0]
+  if (key && gear?.includes(key)) return
   if (key && !options.some((o) => o.label.includes(key) || o.terms?.some((t) => t.includes(key)))) {
     throw new GameError(
       '这一步还用不了「' + key + '」。看看手上的物品、所学招式和眼前的目标。没有消耗行动。',

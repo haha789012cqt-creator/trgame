@@ -8,8 +8,6 @@ function setup(n = 1) {
   const file = 'scenarios/demo/city.json'
   assert.ok(existsSync(file))
   const p = packSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
-  // Legacy encounters in existing snapshots retain their original settlement rules.
-  delete p.edition
   const g = open(p, 'ABCDEF', 'A', '甲')
   const go = (seat: string, type: string, choice?: string, digit = 1) =>
     command(g, p, seat, { type, choice, round: g.round, seat, card: heroRules.templates[0] }, () => digit)

@@ -21,6 +21,7 @@ export function journal(g: Game, p: Pack, reader: Player) {
     if (row.segment) {
       scene = row.text
       const area = p.atlas?.find((a) => a.name === scene)
+      seen.delete(scene)
       seen.set(scene, {
         name: scene,
         description: area?.description ?? '亲自走过的地点',

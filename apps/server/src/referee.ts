@@ -65,16 +65,15 @@ export function lifeEvidence(g: Game, u: Player, entry: LifeEntry) {
     state: entry.reason,
   }
   for (const [i, text] of (u.personal?.memories ?? []).entries()) facts['m' + i] = text
-  const actions = g.feed
-    .filter((l) => l.seat === u.seat && !l.roll && !l.to)
-    .map((l) => l.text.slice(0, 160))
+  for (const [i, text] of (u.personal?.deeds ?? []).slice(-12).entries()) facts['act' + i] = text
+  if (entry.fate === 'pending' && g.escaped && !g.stranded && !u.personal?.lost)
+    facts.departure = '已通过剧本的离场条件，需要判断本人可否继续。'
   return {
     task: 'life',
     title: entry.title,
     name: u.card!.name,
-    background: [u.card!.job, u.card!.school, u.card!.bio, u.card!.bond],
+    occupation: u.card!.job,
     facts,
-    actions: actions.slice(-8),
     required: entry.fate === 'pending' ? undefined : entry.fate,
   }
 }
@@ -83,7 +82,7 @@ export async function conclude(ask: Ask | undefined, hero: Hero, g: Game, u: Pla
     ctx = lifeEvidence(g, u, entry)
   const response = await validated(
     ask,
-    '根据事实为这一个人物做离场裁定并续写一段80至180字第三人称生平。描述其实际选择和经历，避免编造主观感受、死因、后续遭遇和数值。actions 是尝试，不证明成功。单看生命或全队结局不能确认可继续，需判断该人是否确已脱险且可自由离开。required 有值必须照办。没有死亡记录不得判死，没有明确脱身证据则 stranded。返回 {"verdict":"escaped 或 stranded 或 dead","reason":"具体理由","text":"人物经历","evidence":["ending","state"]}，evidence 引用 facts 中的键，必须含 ending。',
+    '根据事实为这一个人物做离场裁定并续写一段80至180字第三人称生平。描述其实际选择和经历，避免编造主观感受、死因、后续遭遇和数值。只记载 facts 明示已做的事。人名代替性别代词，不杜撰背景、亲人、愿望或装备，不写游戏术语、裁定过程或“通过条件”等字样。单看生命或全队结局不能确认可继续，需判断该人是否确已脱险且可自由离开。required 有值必须照办。没有死亡记录不得判死，没有明确脱身证据则 stranded。verdict 可以取 escaped、stranded 或 dead。返回 {"verdict":"escaped","reason":"具体理由","text":"人物经历","evidence":["ending","state"]}，evidence 引用 facts 中的键，必须含 ending。',
     ctx,
     fate,
   )

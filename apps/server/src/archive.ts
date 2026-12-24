@@ -16,11 +16,42 @@ import { hash } from './auth.js'
 
 const cols = `id,revision,card,growth,items,tales,busy_code AS "busyCode",lost,life,review,
 CASE WHEN busy_code IS NOT NULL THEN 'active' WHEN fate IS NOT NULL THEN fate WHEN lost THEN 'stranded'
-WHEN jsonb_array_length(tales)>0 THEN 'escaped' ELSE 'new' END AS fate`
+WHEN jsonb_array_length(tales)>0 THEN 'pending' ELSE 'new' END AS fate`
+// A pre-migration survivor has no personal GM verdict. Only consider the
+// most recent eligible ending for this exact owner, hero and revision.
+async function priorLife(db: Pool | PoolClient, uid: string, h: Hero) {
+  if (h.fate !== 'pending' || h.life?.length) return h
+  const row = (
+    await db.query(
+      `SELECT code,updated_at,state->>'ending' AS ending,pc->'personal'->>'outcome' AS reason
+ FROM rooms CROSS JOIN LATERAL jsonb_array_elements(state->'players') pc
+ WHERE roster @> ARRAY[$1]::text[] AND state->>'phase'='end' AND pc->>'uid'=$1 AND pc->'hero'->>'id'=$2
+ AND pc->'hero'->>'revision'=$3 ORDER BY updated_at DESC LIMIT 1`,
+      [uid, h.id, String(h.revision - 1)],
+    )
+  ).rows[0]
+  if (row?.ending)
+    h.life = [
+      {
+        code: row.code,
+        title: h.tales.at(-1)?.split(' · ')[0] || '旧日经历',
+        ending: row.ending,
+        date: row.updated_at.toISOString(),
+        text: '',
+        reason: row.reason || '去向尚需确认',
+        fate: 'pending',
+        pending: true,
+      },
+    ]
+  return h
+}
 export async function listHeroes(db: Pool, uid: string): Promise<Hero[]> {
-  return (
-    await db.query('SELECT ' + cols + ' FROM heroes WHERE owner=$1 ORDER BY updated_at DESC,id', [uid])
+  const rows = (
+    await db.query<Hero>('SELECT ' + cols + ' FROM heroes WHERE owner=$1 ORDER BY updated_at DESC,id', [
+      uid,
+    ])
   ).rows
+  return Promise.all(rows.map((h) => priorLife(db, uid, h)))
 }
 export async function owned(db: PoolClient | Pool, uid: string, id: string, lock = true): Promise<Hero> {
   const h = (
@@ -30,7 +61,7 @@ export async function owned(db: PoolClient | Pool, uid: string, id: string, lock
     )
   ).rows[0]
   ensure(h, '没有找到侠客', 404)
-  return h
+  return priorLife(db, uid, h)
 }
 export type HeroInput = { id?: string; revision?: number; card: unknown; requestId: string }
 export async function receiptHero(db: Pool | PoolClient, uid: string, data: HeroInput) {
@@ -100,11 +131,11 @@ export async function bindHero(db: PoolClient, g: Game, uid: string, id?: string
   ensure(id && revision, '先从侠客库选一位人物。')
   const m = player(g, uid)
   ensure(g.phase === 'lobby' && !m.seat, '当前不能再选人。', 409)
+  await db.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext('hero-name'))", [uid])
   const h = await owned(db, uid, id)
   eligible(h, revision)
   ensure(!g.players.some((p) => p.card?.name === h.card.name), '本桌有重名侠客，请换人或改名。', 409)
   if (h.fate === 'new') {
-    await db.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext('hero-name'))", [uid])
     const clash = await db.query(
       "SELECT 1 FROM heroes WHERE owner=$1 AND id<>$2 AND lower(card->>'name')=lower($3) AND (busy_code IS NOT NULL OR lost OR jsonb_array_length(tales)>0)",
       [uid, h.id, h.card.name],

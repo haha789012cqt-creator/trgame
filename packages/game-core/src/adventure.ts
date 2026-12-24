@@ -101,6 +101,19 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
     const pc = g.players.find((u) => u.seat === seat)!
     const available = b && pc.personal ? [...techniques(pc), ...n.options] : n.options
     const { id, custom } = g.pending[seat]
+    if (id === 'creative' && pc.plan?.skill && n.trial) {
+      const t = n.trial
+      return {
+        pc,
+        effect: {
+          skill: pc.plan.skill,
+          difficulty: t.difficulty,
+          pass: t.pass,
+          miss: t.miss,
+          harm: t.harm,
+        },
+      }
+    }
     const fx = available.find((o) => o.id === id)?.effect ?? {}
     return { pc, effect: custom ? { ...fx, skill: custom } : fx }
   })
@@ -139,6 +152,11 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
     if (result && p.edition === 2 && pc.personal) {
       pc.personal.edge = 0
       fieldResult(pc, result, (s) => tell('主持', s))
+    }
+    if (pc.personal) {
+      const act = g.pending[pc.seat!]
+      const fact = result && !result.success ? '未达成：' + (f.miss || act.label) : (f.pass ?? act.label)
+      ;(pc.personal.deeds ??= []).push((g.flow?.scene ?? p.scene) + ' · ' + fact)
     }
     if (pc.personal && result) {
       tags.add((result.success ? 'pass:' : 'miss:') + g.pending[pc.seat!].id)

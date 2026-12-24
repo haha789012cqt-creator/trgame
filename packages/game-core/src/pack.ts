@@ -72,6 +72,10 @@ const option = z
     confirm: z.boolean().optional(),
     terms: z.array(str).optional(),
     silent: z.boolean().optional(),
+    prepare: z
+      .object({ terms: z.array(str.min(1)).min(1), accept: z.array(str.min(1)).min(1), prompt: str.min(1) })
+      .strict()
+      .optional(),
     effect: effect.optional(),
   })
   .strict()
@@ -123,6 +127,17 @@ const node = z
       .enum(['gate', 'yard', 'clinic', 'market', 'winch', 'boat', 'tower', 'tunnel', 'dawn'])
       .optional(),
     chapter: str.optional(),
+    trial: z
+      .object({
+        skills: z.array(str.min(1)).min(1),
+        goal: str.min(1),
+        pass: str.min(1),
+        miss: str.min(1),
+        difficulty: z.enum(['普通', '困难', '极难']),
+        harm: amount.optional(),
+      })
+      .strict()
+      .optional(),
     goal: str.optional(),
     actors: str.default(''),
     passage: z.boolean().optional(),
@@ -204,6 +219,15 @@ export const packSchema = z
       if (continuous) {
         visit(id, new Set())
         const issue = (message: string) => ctx.addIssue({ code: 'custom', message: id + ' ' + message })
+        if (
+          n.trial &&
+          (p.cast !== 'jianghu' || !p.edition || n.encounter || n.actors !== 'lead' || n.passage || !n.free)
+        )
+          issue('即兴裁定需要可自由行动的单人决定')
+        if (n.options.some((o) => o.id === 'creative' || /^custom\d+_/.test(o.id)))
+          issue('行动编号占用了自创能力或即兴行动的编号')
+        if (n.talk?.some((t) => t.ask && (t.use || t.grant || t.plan)))
+          issue('询问不能自动承诺、支付或转移物品')
         if (n.encounter && p.cast === 'jianghu' && (n.passage || n.actors !== 'ABCD'))
           issue('遭遇战需要所有可行动者')
         if (n.private || (n.encounter && p.cast !== 'jianghu'))

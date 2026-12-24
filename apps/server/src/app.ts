@@ -213,10 +213,18 @@ export async function serve(port: number, legacyFixtures = false, testingModel?:
       @Body() body: unknown,
     ) {
       const person = await who(r, res)
-      return db.ask(
-        code.parse(id),
-        person.uid,
-        z.object({ text: z.string().trim().min(1).max(800) }).parse(body).text,
+      const q = z
+        .object({
+          requestId: rid,
+          text: z.string().trim().min(1).max(800),
+          history: z
+            .array(z.object({ q: z.string().max(300), a: z.string().max(1000) }))
+            .max(3)
+            .optional(),
+        })
+        .parse(body)
+      return db.question(code.parse(id), person.uid, q, async () =>
+        ensure((await who(r, res)).uid === person.uid, '请重新登录', 401),
       )
     }
     @Get('rooms/:code') async read(
