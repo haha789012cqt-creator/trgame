@@ -50,7 +50,8 @@ const charset = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const makeCode = () => Array.from({ length: 6 }, () => charset[randomInt(charset.length)]).join('')
 const packDir =
   process.env.TR_PACKS ||
-  (process.env.TR_TEST_DB !== 'yes' && existsSync('scenarios/private/city.json')
+  (process.env.TR_TEST_DB !== 'yes' &&
+  (existsSync('scenarios/private/city.json') || existsSync('scenarios/private/city2.json'))
     ? 'scenarios/private'
     : 'scenarios/demo')
 // Archive data is needed to read the original version of existing rooms.
@@ -67,7 +68,8 @@ for (const dir of [packDir, filepath(packDir, 'archive')]) {
     if (dir !== packDir) retired.add(id)
   }
 }
-const priority = (id: string) => (id === 'city' ? 0 : 1)
+if (packs.city2) retired.add('city')
+const priority = (id: string) => (id === 'city' || id === 'city2' ? 0 : 1)
 const books = Object.fromEntries(
   Object.values(packs)
     .sort((a, b) => priority(a.story) - priority(b.story) || a.story.localeCompare(b.story))

@@ -96,6 +96,14 @@ export function handChoices(g: Game, p: Pack, seat: string): Topic[] {
   const tags = new Set(g.flags)
   return f.nodes
     .flatMap((id) => p.nodes[id].talk ?? [])
+    .filter(
+      (t) =>
+        !t.after ||
+        g.feed.some(
+          (l) =>
+            Number(l.id) >= Number(f.fromId) && !l.seat && !l.improv && !l.to && l.text.includes(t.after!),
+        ),
+    )
     .filter((t) => !f.heard.includes(t.id) && (!t.use || holding.includes(t.use)) && matches(tags, t.when))
 }
 export function release(g: Game, seat: string, now: number, renew = false) {
@@ -105,7 +113,7 @@ export function release(g: Game, seat: string, now: number, renew = false) {
     return
   }
   delete f.hands[seat]
-  if (f.due != null) f.due = Math.max(f.due, now + 1800)
+  if (f.due != null) f.due = Math.max(f.due, now + 2000)
 }
 export function flowView(g: Game, p: Pack, seat: string): FlowView | undefined {
   const f = g.flow

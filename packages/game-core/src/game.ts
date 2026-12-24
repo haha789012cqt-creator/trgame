@@ -1,3 +1,5 @@
+import { duel, battleOptions, startDuel } from './duel.js'
+import type { Defense } from '../../contracts/src/index.js'
 import {
   equip,
   handover,
@@ -46,7 +48,16 @@ export type Player = {
   personal?: Personal
   progress?: Progress
 }
-export type Move = { id: string; label: string; text?: string; silent?: boolean; reaction?: string }
+export type Move = {
+  custom?: string
+  defense?: Defense
+  target?: string
+  id: string
+  label: string
+  text?: string
+  silent?: boolean
+  reaction?: string
+}
 type Log = RecordLine & { improv?: boolean; to?: string; seat?: string; question?: boolean }
 type Note = { id: string; text: string; readers: string[] }
 export type Game = {
@@ -76,6 +87,8 @@ export type Game = {
 }
 export type Cmd = {
   type: string
+  target?: string
+  defense?: Defense
   heroId?: string
   revision?: number
   handId?: string
@@ -141,8 +154,12 @@ export function options(g: Game, p: Pack, seat: string): Option[] {
     tags = tagsFor(g)
   if (g.phase !== 'play' || !actors(g, p).includes(seat) || !seat) return []
   const pc = at(g, seat)
-  const list = g.battle && pc.personal ? [...techniques(pc), ...n.options] : n.options
-  return list.filter(
+  const list = g.battle?.foes
+    ? battleOptions(pc, n.options)
+    : g.battle && pc.personal
+      ? [...techniques(pc), ...n.options]
+      : n.options
+  const visible = list.filter(
     (o) =>
       (!o.actors || o.actors.includes(seat)) &&
       (!pc.personal ||
@@ -152,6 +169,23 @@ export function options(g: Game, p: Pack, seat: string): Option[] {
       matches(tags, o.when) &&
       (!o.effect?.use || at(g, seat).progress?.items.includes(o.effect.use)),
   )
+  if (!p.edition || !pc.card?.custom?.length) return visible
+  const variants = visible.flatMap((o) =>
+    pc.card!.custom!.flatMap((x, i) =>
+      x.basis === o.effect?.skill
+        ? [
+            {
+              ...o,
+              id: 'custom' + i + '_' + o.id,
+              label: x.name + ' · ' + o.label,
+              terms: [x.name],
+              hint: [x.description, o.hint].filter(Boolean).join(' · '),
+            },
+          ]
+        : [],
+    ),
+  )
+  return [...variants, ...visible]
 }
 function emit(g: Game, who: string, text: string, to?: string, seat?: string, r?: Roll, segment = false) {
   g.feed.push({ id: nextId(g), who, text, to, seat, roll: r, segment })
@@ -239,6 +273,7 @@ function beginScene(g: Game, p: Pack, digit: Digit, now: number) {
       if (n.scene && f.scene !== n.scene) {
         f.scene = n.scene
         emit(g, '', n.scene, undefined, undefined, undefined, true)
+        if (n.art && !g.feed.some((l) => l.art === n.art)) g.feed.at(-1)!.art = n.art
       }
     }
     if (!n.passage) {
@@ -249,7 +284,10 @@ function beginScene(g: Game, p: Pack, digit: Digit, now: number) {
         f.lead = viable.find((u) => u.seat === candidate)?.seat || viable[g.round % viable.length].seat
       }
       g.round++
-      if (n.encounter && !g.battle) prepareBattle(g, n.encounter, (...args) => emit(g, ...args))
+      if (n.encounter && !g.battle) {
+        if (p.edition === 2) startDuel(g, n.encounter)
+        else prepareBattle(g, n.encounter, (...args) => emit(g, ...args))
+      }
       runSteps(g, p, n.enter, tagsFor(g), digit)
       if (n.prompt)
         g.feed.push({
@@ -265,7 +303,7 @@ function beginScene(g: Game, p: Pack, digit: Digit, now: number) {
       runSteps(g, p, [n.enter[f.cursor++]], tagsFor(g), digit)
       if (g.feed.length === prior) continue
       const line = g.feed.at(-1)!
-      f.due = now + Math.min(7600, Math.max(2300, 950 + line.text.length * 128))
+      f.due = now + Math.ceil(Math.min(7600, Math.max(2300, 950 + line.text.length * 128)) / 0.9)
       return
     }
     runSteps(g, p, n.steps, tagsFor(g), digit)
@@ -328,7 +366,8 @@ function resolve(g: Game, p: Pack, digit: Digit, now: number) {
     if (a.reaction) emit(g, '主持', a.reaction, n.private ? n.actors : undefined)
   }
   if (g.cast === 'watch' || g.cast === 'jianghu') {
-    adventureTurn(g, p, tags, digit, (...args) => emit(g, ...args))
+    if (g.battle?.foes && n.encounter) duel(g, n.encounter, n.options, tags, digit)
+    else adventureTurn(g, p, tags, digit, (...args) => emit(g, ...args))
     if (g.phase === 'end') return
   }
   if (!g.battle) runSteps(g, p, n.steps, tags, digit)
@@ -499,7 +538,25 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
       : options(g, p, seat).find((o) => o.id === c.choice && (!o.hidden || c.text))
   if (!a) throw new GameError('这个行动暂时无法执行，请换个具体做法')
   ensure(!a.confirm || c.confirmed, '此选择无法撤销，请使用对应选项并确认')
-  g.pending[seat] = { id: a.id, label: a.label, text: c.text, silent: a.silent, reaction }
+  const variant = p.edition && a.id.match(/^custom(\d+)_([\w-]+)$/)
+  const foes = g.battle?.foes
+  const target = foes ? (c.target ?? foes.find((f) => f.hp)?.id) : undefined
+  if (foes)
+    ensure(
+      foes.some((f) => f.id === target && f.hp > 0),
+      '这个目标已无法攻击，请重新选择。',
+      409,
+    )
+  g.pending[seat] = {
+    id: variant ? variant[2] : a.id,
+    custom: variant ? m.card?.custom?.[Number(variant[1])]?.name : undefined,
+    target,
+    defense: foes ? (c.defense ?? 'dodge') : undefined,
+    label: a.label,
+    text: c.text,
+    silent: a.silent,
+    reaction,
+  }
   if ([...actors(g, p)].every((id) => g.pending[id])) {
     resolve(g, p, digit, now)
     settleHeroes(g, digit)
@@ -555,6 +612,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     minPlayers: minimum(g.cast),
     battle: g.battle
       ? {
+          foes: g.battle.foes,
           name: g.battle.name,
           hp: g.battle.hp,
           maxHp: g.battle.maxHp,
@@ -598,7 +656,9 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     requiredCount: active && !hidden ? actors(g, p).length : undefined,
     feed: g.feed
       .filter((x) => (!x.question || !spectator) && (!x.to || (seat && x.to.includes(seat))))
-      .map(({ id, who, text, to, roll, segment, seat: s }) => ({
+      .map(({ id, who, text, to, roll, segment, seat: s, damage, art }) => ({
+        damage,
+        art,
         id,
         who,
         text,

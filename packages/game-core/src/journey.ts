@@ -1,3 +1,4 @@
+import { journal } from './field.js'
 import type { Hero, Journey, Fate } from '../../contracts/src/index.js'
 import { heroRules, startingItems } from './wuxia.js'
 import type { Player, Game } from './game.js'
@@ -14,6 +15,7 @@ export type Personal = {
   gains: Record<string, number>
   outcome?: string
   lost?: boolean
+  edge?: number
   death?: boolean
   fate?: Fate
 }
@@ -105,8 +107,12 @@ export function journey(g: Game, p: Pack, u: Player): Journey | undefined {
   const n = p.nodes[g.node],
     a = u.personal
   return {
+    ...journal(g, p, u),
     heroId: u.hero?.id,
     admission: u.admission,
+    boost: (a?.edge ?? 0) > 0,
+    pendingTarget: g.pending[u.seat ?? '']?.target,
+    defense: g.pending[u.seat ?? '']?.defense,
     fate: a?.fate ?? (u.hero ? 'active' : undefined),
     qi: a?.qi,
     maxQi: a?.maxQi,

@@ -55,6 +55,11 @@ const cmd = z
       .string()
       .regex(/^[0-9]{1,16}$/)
       .optional(),
+    target: z
+      .string()
+      .regex(/^f[0-5]$/)
+      .optional(),
+    defense: z.enum(['dodge', 'counter']).optional(),
     heroId: z.string().uuid().optional(),
     revision: z.number().int().positive().optional(),
     handId: z

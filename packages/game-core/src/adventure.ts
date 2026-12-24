@@ -1,3 +1,4 @@
+import { fieldResult } from './field.js'
 import { mark, remember, techniques } from './journey.js'
 import type { Game, Player } from './game.js'
 import type { Pack, Encounter, Effect } from './pack.js'
@@ -99,7 +100,9 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
   const actions: Action[] = [...actors(g, p)].map((seat) => {
     const pc = g.players.find((u) => u.seat === seat)!
     const available = b && pc.personal ? [...techniques(pc), ...n.options] : n.options
-    return { pc, effect: available.find((o) => o.id === g.pending[seat].id)?.effect ?? {} }
+    const { id, custom } = g.pending[seat]
+    const fx = available.find((o) => o.id === id)?.effect ?? {}
+    return { pc, effect: custom ? { ...fx, skill: custom } : fx }
   })
   const plan = b && n.encounter ? attackPlan(g, n.encounter) : undefined
   let guard = 0,
@@ -131,7 +134,12 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
       pc.personal.qi -= f.qi
     }
     const bonus = (b?.exposed && f.damage ? 1 : 0) + (f.benefit && h.items.includes(f.benefit) ? 1 : 0)
-    const result = check(g, pc, f, bonus, tell, digit)
+    const edge = (p.edition && pc.personal?.edge) || 0
+    const result = check(g, pc, f, bonus + edge, tell, digit)
+    if (result && p.edition === 2 && pc.personal) {
+      pc.personal.edge = 0
+      fieldResult(pc, result, (s) => tell('主持', s))
+    }
     if (pc.personal && result) {
       tags.add((result.success ? 'pass:' : 'miss:') + g.pending[pc.seat!].id)
       if (n.actors === 'lead') {

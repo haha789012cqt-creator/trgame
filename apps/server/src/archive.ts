@@ -230,6 +230,8 @@ export async function exportJourney(
         who: l.who,
         text: l.text,
         segment: l.segment,
+        damage: l.damage,
+        art: l.art,
         private: !!l.to,
         roll: l.roll ? { ...l.roll, id: 'r' + i } : undefined,
       })),

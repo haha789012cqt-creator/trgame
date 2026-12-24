@@ -35,6 +35,25 @@ const encounter = z
     hp: amount.min(1),
     extra: amount,
     moves: z.array(z.object({ text: str, damage: amount.min(1), all: z.boolean().optional() })).min(1),
+    lethal: z.boolean().optional(),
+    foes: z
+      .array(
+        z
+          .object({
+            name: str.min(1),
+            hp: amount.min(1),
+            attack: amount.min(1).max(99),
+            dodge: amount.max(99),
+            dex: amount.min(1),
+            armor: amount.max(5),
+            minimum: z.number().int().min(1).max(4).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(6)
+      .refine((fs) => fs.some((f) => (f.minimum ?? 1) === 1))
+      .optional(),
     escape: z.boolean().optional(),
     weakness: key.optional(),
     intro: str.optional(),
@@ -86,6 +105,7 @@ const topic = z
     memory: str.optional(),
     use: str.optional(),
     grant: str.optional(),
+    after: str.min(1).optional(),
     ask: z.boolean().optional(),
     plan: z.boolean().optional(),
     id: key,
@@ -99,6 +119,9 @@ export type Topic = z.infer<typeof topic>
 
 const node = z
   .object({
+    art: z
+      .enum(['gate', 'yard', 'clinic', 'market', 'winch', 'boat', 'tower', 'tunnel', 'dawn'])
+      .optional(),
     chapter: str.optional(),
     goal: str.optional(),
     actors: str.default(''),
@@ -119,6 +142,26 @@ const node = z
   .strict()
 export const packSchema = z
   .object({
+    atlas: z
+      .array(
+        z
+          .object({ name: str.min(1), description: str, terms: z.array(str.min(1)), chart: str.optional() })
+          .strict(),
+      )
+      .optional(),
+    people: z
+      .array(
+        z
+          .object({
+            name: str.min(1),
+            description: str,
+            stance: str,
+            aliases: z.array(str.min(1)).optional(),
+            changes: z.array(z.object({ when: str.min(1), stance: str })).optional(),
+          })
+          .strict(),
+      )
+      .optional(),
     edition: z.literal(2).optional(),
     story: key,
     cast: z.enum(['train', 'tape', 'watch', 'travellers', 'jianghu']).optional(),
