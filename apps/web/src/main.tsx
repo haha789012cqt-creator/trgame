@@ -4,6 +4,7 @@ import './prototype.css';
 import './app.css';
 import './city.css';
 import './saga.css';
+import './admin.css';
 
 const root = document.getElementById('root');
 if (root) createRoot(root).render(<App />);

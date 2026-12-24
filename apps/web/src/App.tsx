@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, logout, messageOf, onAuthLost } from './api';
 import type { Home } from './contract';
+import { AdminRooms } from './AdminRooms';
 import { Archive } from './Archive';
 import { Heroes } from './Heroes';
 import { Library } from './Library';
 import { Login } from './Login';
-import { hallFromHash, HALLS, roomFromHash, type Where } from './nav';
+import { ADMIN_HALL, adminWatchFromHash, hallFromHash, HALLS, roomFromHash, type Where } from './nav';
 import { readPref, writePref } from './prefs';
 import { RoomPage } from './RoomPage';
 import { Snd } from './sound';
@@ -40,7 +41,8 @@ function LogoutDialog({ onClose }: { onClose: () => void }) {
 
 export function App() {
   const [code, setCode] = useState(roomFromHash);
-  const [hall, setHall] = useState(hallFromHash);
+  const [watchCode, setWatchCode] = useState(adminWatchFromHash);
+  const [hashHall, setHall] = useState(hallFromHash);
   const [where, setWhere] = useState<Where>({ page: 'library' });
   const [home, setHome] = useState<Home | null>(null);
   const [homeError, setHomeError] = useState('');
@@ -67,10 +69,12 @@ export function App() {
     homeTurn.current++;
     setExpired(true); setHome(null); setHomeError(''); setToast(null); setLeaving(false);
   }), []);
+  /* 管理接口拒绝时核对一次身份，权限真没了页签和页面会一起收走 */
+  const recheck = useCallback(() => { void loadHome(); }, [loadHome]);
   const showError = useCallback((text: string) => setToast({ id: ++toastId.current, text }), []);
 
   useEffect(() => {
-    const change = () => { setCode(roomFromHash()); setHall(hallFromHash()); setToast(null); window.scrollTo(0, 0); };
+    const change = () => { setCode(roomFromHash()); setWatchCode(adminWatchFromHash()); setHall(hallFromHash()); setToast(null); window.scrollTo(0, 0); };
     const wake = () => Snd.init();
     const accountChanged = (e: StorageEvent) => {
       if (e.key === 'trgame:signed-out') location.reload();
@@ -114,11 +118,21 @@ export function App() {
   const signedIn = !!home?.loggedIn;
   const guest = expired || (!!home && !signedIn);
 
+  // 管理入口只认服务器给的 admin。普通用户手输链接，看到的就是书架，也不会去取管理数据
+  const admin = signedIn && home?.admin === true;
+  const adminCode = admin ? watchCode : null, roomCode = code ?? adminCode;
+  const hall = hashHall === 'admin' && !admin ? 'library' : hashHall;
+  const halls = admin ? [...HALLS, ADMIN_HALL] : HALLS;
+
   // 每次回到书架都重取续玩列表
+  useEffect(() => { void loadHome(); }, [code, watchCode, loadHome]);
   useEffect(() => {
-    if (!code) setWhere({ page: 'library' });
-    void loadHome();
-  }, [code, loadHome]);
+    if (hashHall !== 'admin' || !admin) return;
+    const timer = window.setInterval(recheck, 30_000);
+    return () => window.clearInterval(timer);
+  }, [hashHall, admin, recheck]);
+  // 离开房间，或管理权限被收回，标题和顶栏都不留房间信息
+  useEffect(() => { if (!roomCode) setWhere({ page: 'library' }); }, [roomCode]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -129,7 +143,7 @@ export function App() {
   // 退出后不在标题和顶栏留下上一局的名字
   useEffect(() => { if (guest) setWhere({ page: 'library' }); }, [guest]);
   const title = where.story ? storyOf(where.story).title : '';
-  const tabTitle = title || (!guest && !code && hall !== 'library' ? HALLS.find(([k]) => k === hall)?.[2] ?? '' : '');
+  const tabTitle = title || (!guest && !roomCode && hall !== 'library' ? halls.find(([k]) => k === hall)?.[2] ?? '' : '');
   useEffect(() => { document.title = tabTitle ? `${tabTitle} · TR Game` : 'TR Game'; }, [tabTitle]);
   // 名字可能重复或改过，认账号只看 accountKey。换了账号，下面每个页面都整页重来
   const account = home ? home.accountKey ?? home.name : '';
@@ -146,6 +160,7 @@ export function App() {
         <nav id="nav" aria-label="主导航">
           <a href="/">主站</a>
           {!guest && code && <a href="#/">剧本库</a>}
+          {!guest && adminCode && <a href="#/admin">房间管理</a>}
         </nav>
         {!guest && title && where.code && <div id="where">{title}<span>房间 {where.code}{where.watching && '，观战'}</span></div>}
         <div className="grow" />
@@ -153,13 +168,15 @@ export function App() {
         <button type="button" className="tbn" onClick={() => { Snd.set(!sound); setSound(!sound); }}>{sound ? '声音开' : '声音关'}</button>
         {signedIn && home && <><span className="me-name">{home.name}</span><button type="button" className="tbn" onClick={() => setLeaving(true)}>退出</button></>}
       </header>
-      {!guest && home && !code && (
-        <nav className="halls" aria-label="我的冒险">{HALLS.map(([k, href, t]) => <a key={k} href={href} aria-current={hall === k ? 'page' : undefined}>{t}</a>)}</nav>
+      {!guest && home && !roomCode && (
+        <nav className="halls" aria-label="我的冒险">{halls.map(([k, href, t]) => <a key={k} href={href} aria-current={hall === k ? 'page' : undefined}>{t}</a>)}</nav>
       )}
       <main id="main">
         {guest ? <Login code={code} expired={expired} />
           : !home ? <div className="void"><p>{homeError || '正在打开书架…'}</p>{homeError && <button type="button" className="btn" onClick={() => void loadHome()}>重新连接</button>}</div>
-          : code ? <RoomPage key={`${account}:${code}`} code={code} account={account} homeName={home.name} setWhere={setWhere} onError={showError} />
+          : code ? <RoomPage key={`room:${account}:${code}`} code={code} account={account} homeName={home.name} setWhere={setWhere} onError={showError} />
+          : adminCode ? <RoomPage key={`admin:${account}:${adminCode}`} adminWatch code={adminCode} account={account} homeName={home.name} setWhere={setWhere} onError={showError} onDenied={recheck} />
+          : hall === 'admin' ? <AdminRooms key={`rooms:${account}`} account={account} onDenied={recheck} />
           : hall === 'heroes' ? <Heroes key={`heroes:${account}`} account={account} />
           : hall === 'archive' ? <Archive key={`archive:${account}`} />
           : <Library key={`library:${account}`} home={home} error={homeError} onRetry={() => void loadHome()} />}

@@ -18,6 +18,7 @@ interface State {
 }
 const START: State = { status: 'loading', room: null, seq: 0, quiet: new Set(), message: '', offline: false };
 const POLL_MS = 10_000;
+const ADMIN_POLL_MS = 4_000;
 
 /** 行动或插话被拒的原因，说清楚之前一直留着 */
 export interface Refusal { text: string; at: number; question: boolean }
@@ -25,7 +26,8 @@ const SPEAKING = new Set(['submit', 'intervene', 'ready']);
 
 export type Command = (type: string, fields?: Record<string, unknown>) => Promise<boolean>;
 
-export function useRoom(code: string, onError: (message: string, kind: string) => void) {
+/** adminWatch 是管理观战：只读管理接口，不加入、不写入，也不退回普通接口 */
+export function useRoom(code: string, onError: (message: string, kind: string) => void, adminWatch = false) {
   const report = useRef(onError);
   useEffect(() => { report.current = onError; });
   const [state, setState] = useState<State>(START);
@@ -67,11 +69,18 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       const from = ++seq.current, quietly = quietNext.current;
       quietNext.current = false;
       try {
-        accept(await get<Room>(`/rooms/${code}${realtime.current ? '' : '?playback=poll'}`), from, quietly);
+        const next = await get<Room>(adminWatch ? `/admin/rooms/${code}` : `/rooms/${code}${realtime.current ? '' : '?playback=poll'}`);
+        // 自己也在局里时，管理观战同样只收观战视角
+        if (adminWatch && !next.spectator) throw new ApiError('没有拿到观战视角，已停止显示', 403);
+        accept(next, from, quietly);
       } catch (e) {
         if (!alive.current) break;
         const status = e instanceof ApiError ? e.status : -1;
-        if (status === 403) setState({ ...START, status: 'join' });
+        if (adminWatch && (status === 401 || status === 403)) {
+          // 撤权或登录失效：清掉画面，不给加入弹窗
+          setState({ ...START, status: 'gone', message: messageOf(e) });
+          report.current(messageOf(e), 'denied');
+        } else if (status === 403) setState({ ...START, status: 'join' });
         else if (status === 401 || status === 404) setState({ ...START, status: 'gone', message: messageOf(e) });
         else {
           quietNext.current = true;
@@ -80,7 +89,7 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       }
     } while (again.current && alive.current && !left.current);
     loading.current = false;
-  }, [accept, code]);
+  }, [accept, code, adminWatch]);
 
   useEffect(() => {
     alive.current = true;
@@ -93,18 +102,18 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
   const watching = !!state.room?.spectator;
   useEffect(() => {
     if (!seated) return;
-    const socket = io({ auth: { code }, path: '/trgame/socket.io/', withCredentials: true, forceNew: true });
+    const socket = io({ auth: adminWatch ? { adminWatch: code } : { code }, path: '/trgame/socket.io/', withCredentials: true, forceNew: true });
     let dropped = false;
     socket.on('connect', () => {
       realtime.current = true;
-      if (watching) socket.emit('watch', code); // 每次重连都要重新登记，之后再补取一次
+      if (watching && !adminWatch) socket.emit('watch', code); // 每次重连都要重新登记，之后再补取一次
       if (dropped) quietNext.current = true;
       dropped = false;
       void refresh();
     });
     socket.on('disconnect', () => { realtime.current = false; dropped = true; });
     socket.on('changed', () => void refresh());
-    const timer = window.setInterval(() => void refresh(), POLL_MS);
+    const timer = window.setInterval(() => void refresh(), adminWatch ? ADMIN_POLL_MS : POLL_MS);
     const wake = () => { if (!document.hidden) void refresh(); };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
@@ -115,10 +124,10 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
     };
-  }, [seated, watching, code, refresh]);
+  }, [seated, watching, code, adminWatch, refresh]);
 
   const run = useCallback(async (key: string, work: () => Promise<void>) => {
-    if (running.current.has(key)) return false;
+    if (adminWatch || running.current.has(key)) return false; // 加入和所有命令都经过这里，管理观战一律不发
     running.current.add(key);
     setBusy(new Set(running.current));
     if (SPEAKING.has(key)) setRefusal(null);
@@ -138,7 +147,7 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       running.current.delete(key);
       if (alive.current) setBusy(new Set(running.current));
     }
-  }, [refresh]);
+  }, [refresh, adminWatch]);
 
   const command = useCallback<Command>((type, fields = {}) => run(type, async () => {
     const from = ++seq.current;

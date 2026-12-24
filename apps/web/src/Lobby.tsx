@@ -78,7 +78,7 @@ export function WaitingRoom({ room }: { room: RoomProps['room'] }) {
     <div className="waitroom">
       <p className="sub">房间 {room.code}</p>
       <h1>{storyOf(room.story).title}</h1>
-      <p>这一桌已经坐满，正在等开局。开局后，剧情会自动出现在这里。</p>
+      <p>这桌{room.members.length === room.capacity ? '已经坐满，' : ''}正在等开局。开局后，剧情会自动出现在这里。</p>
       <h2>成员 {room.members.length}/{room.capacity}</h2>
       <ul className="mem">
         {room.members.map(m => (

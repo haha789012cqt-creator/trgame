@@ -1,0 +1,21 @@
+/* 房间管理与管理观战。变量、断点和 .arc-find、.arc-ph 沿用前几份样式 */
+.adm-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px 20px}.adm-head>div{flex:1 1 220px;min-width:0}
+.adm-n{font:600 17px/1 var(--num);margin-left:7px}
+.adm-at{min-height:1.5em;font-variant-numeric:tabular-nums}
+.adm-list{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.adm-list li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px) 116px;gap:10px 26px;align-items:center;padding:15px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.adm-main{display:grid;gap:5px;min-width:0}.adm-main h2{font-size:19px;font-weight:800}
+.adm-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.adm-tags .arc-ph{margin:0}.adm-tags .arc-ph.lobby{background:var(--spot);border-color:var(--spot);color:#211a4d}
+.adm-idle{font-size:13.500px;font-weight:700;border-left:4px solid var(--spot);padding-left:8px}
+.adm-list dl{display:grid;gap:3px;margin:0;font-size:14px}.adm-list dl div{display:grid;grid-template-columns:4.600em minmax(0,1fr);gap:8px;align-items:baseline}
+.adm-list dt{color:var(--ink2)}.adm-list dd{margin:0;color:var(--ink)}.adm-code{font:600 20px/1.1 var(--num);letter-spacing:.06em}
+.adm-list .btn{text-align:center;padding-inline:8px}
+.watching.adm-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 14px}.adm-bar .link{color:inherit;font-weight:700}
+@media(max-width:999px){
+  .adm .btn,.adm .err .link{min-height:44px}.adm-bar .link{min-height:44px;padding:0 6px}
+  .adm-list li{grid-template-columns:minmax(0,1fr) 116px}.adm-list dl{grid-column:1;grid-row:2}.adm-list .btn{grid-column:2;grid-row:1/3}
+}
+@media(max-width:639px){
+  .adm-list li{grid-template-columns:minmax(0,1fr)}.adm-list :is(dl,.btn){grid-column:1;grid-row:auto}.adm-list .btn{width:100%}
+  .adm .seg button{white-space:nowrap;font-size:13.500px}.adm-n{display:block;margin:3px 0 0}
+}
