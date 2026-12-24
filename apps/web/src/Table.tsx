@@ -1,14 +1,16 @@
-import { useCallback, useLayoutEffect, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ActionForm, BLANK, Busy, type Draft } from './Action';
 import { Badge } from './art';
-import type { Choice, Member, Room } from './contract';
+import type { Member, Room } from './contract';
 import { Feed } from './Feed';
+import { canReply, FlowDock } from './Flow';
 import { goLibrary } from './nav';
 import { BattleBar, HpBar, nameOf as label, Party } from './party';
 import type { DicePref, RoomProps } from './RoomPage';
 import { ATTRS } from './rules';
 import { Snd } from './sound';
-import { storyOf } from './stories';
-import { HoldButton, reducedMotion, useWide, vars } from './ui';
+import { isFlow, storyOf } from './stories';
+import { reducedMotion, useWide, vars } from './ui';
 import type { Reveal } from './useReveal';
 
 type Tab = 'card' | 'clue' | 'chat';
@@ -16,19 +18,28 @@ type Tab = 'card' | 'clue' | 'chat';
 /* ---------- 左栏：场景、公共时钟、成员 ---------- */
 function LeftPane({ room }: { room: Room }) {
   const s = storyOf(room.story), total = Math.max(0, room.total), used = total - Math.max(0, Math.min(total, room.left));
-  const status = (m: Member) => (!m.online ? '离线' : room.spectator || room.phase !== 'play' || m.submitted === undefined ? '' : m.submitted ? '已交' : '未交');
+  const flow = room.phase === 'play' ? room.flow : undefined, mine = room.members.find(m => m.id === room.me);
+  const flowing = !!flow || isFlow(room.story), motive = flowing && room.seats.find(x => x.id === mine?.seat);
+  const status = (m: Member) => (!m.online ? '离线' : flow ? (flow.heldBy.includes(m.id) ? '举手' : '') : room.spectator || room.phase !== 'play' || m.submitted === undefined ? '' : m.submitted ? '已交' : '未交');
   return (
     <aside className="tl">
       <div className="location"><small>{room.ai?'AI 主持':'剧本主持'} · {s.genre}</small><strong>{room.scene}</strong></div>
-      <div className="clk">
-        <b>{room.clock}</b><span>{s.clockLabel}</span>
-        {total > 12 ? <progress aria-label="剩余轮次" value={room.left} max={total}/> : total > 0 && <div className="cells" role="img" aria-label={`共 ${total} 格，还剩 ${total - used} 格`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < used ? 'x' : ''} />)}</div>}
-      </div>
+      {flowing ? (
+        <>
+          <div className="clk now"><b>{room.scene}</b></div>
+          {motive && mine && <div className="motive"><b>{label(mine)}</b><p>{motive.desc}</p></div>}
+        </>
+      ) : (
+        <div className="clk">
+          <b>{room.clock}</b><span>{s.clockLabel}</span>
+          {total > 12 ? <progress aria-label="剩余轮次" value={room.left} max={total}/> : total > 0 && <div className="cells" role="img" aria-label={`共 ${total} 格，还剩 ${total - used} 格`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < used ? 'x' : ''} />)}</div>}
+        </div>
+      )}
       <ul className="mem">
         {room.members.map(m => {
           const st = status(m), job = room.seats.find(x => x.id === m.seat)?.job;
           return (
-            <li key={m.id} data-m={m.id} className={`${st === '已交' ? 'ok' : ''} ${m.online ? '' : 'off'} ${m.id === room.me ? 'me' : ''}`} title={label(m)}>
+            <li key={m.id} data-m={m.id} className={`${st === '已交' || st === '举手' ? 'ok' : ''} ${m.online ? '' : 'off'} ${m.id === room.me ? 'me' : ''}`} title={label(m)}>
               {m.seat ? <Badge seat={m.seat} spot={s.spot} /> : <i className="nobody" />}
               <div><b>{label(m)}</b><span>{[m.id === room.me ? '你' : m.nick, job].filter(Boolean).join('，')}</span>{m.hp !== undefined && <span className="hpn">生命 {Math.max(0, m.hp)}{m.maxHp ? `/${m.maxHp}` : ''}</span>}</div>
               {st && <em>{st}</em>}
@@ -59,6 +70,7 @@ function CardTab({ room, fast, setFast }: { room: Room } & DicePref) {
         {room.hp !== undefined && <div className="hp"><b>{Math.max(0, room.hp)}{room.maxHp ? <small>/{room.maxHp}</small> : null}</b><span>生命</span></div>}
       </div>
       <HpBar hp={room.hp} max={room.maxHp} label="生命" />
+      {isFlow(room.story) && seat.desc && <p className="on-phone why">{seat.desc}</p>}
       {room.luck !== undefined && <p className="sub luck">幸运 <b>{room.luck}</b></p>}
       {room.inventory && <><h3>背包</h3>{room.inventory.length ? <ul className="bag">{room.inventory.map((x, i) => <li key={`${i}:${x}`}>{x}</li>)}</ul> : <p className="sub">还是空的。</p>}</>}
       {growth.length > 0 && <><h3>成长</h3><dl className="grown">{growth.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{growthText(room, k, v)}</dd></div>)}</dl></>}
@@ -129,89 +141,10 @@ function ChatTab({ room, busy, command, draft, setDraft }: RoomProps & { draft: 
 }
 
 /* ---------- 底部行动区 ---------- */
-/** 提交后，纸条飞到左侧自己的名字上 */
-function flySlip(from: DOMRect | undefined, memberId: string, text: string) {
-  const to = document.querySelector(`[data-m="${CSS.escape(memberId)}"]`)?.getBoundingClientRect();
-  if (!from || !to || !to.width || reducedMotion()) return;
-  const el = document.createElement('div');
-  el.className = 'slip fly';
-  el.style.cssText = `left:${from.left}px;top:${from.top}px;width:${Math.min(240, from.width)}px;height:${Math.min(80, from.height)}px`;
-  const b = document.createElement('b');
-  b.textContent = text;
-  el.append(b);
-  document.body.append(el);
-  const dx = to.left + 10 - from.left, dy = to.top + 4 - from.top;
-  const a = el.animate([
-    { transform: 'none', opacity: 1 },
-    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 50}px) scale(.7) rotate(-7deg)`, opacity: 1, offset: 0.5 },
-    { transform: `translate(${dx}px,${dy}px) scale(.18) rotate(3deg)`, opacity: 0.5 },
-  ], { duration: 520, easing: 'cubic-bezier(.4,0,.3,1)' });
-  a.onfinish = a.oncancel = () => el.remove();
-}
-
 function Tally({ room }: { room: Room }) {
   const all = room.requiredCount ?? 0, n = room.submittedCount ?? 0;
   if (all < 2) return null;
   return <div className="tally" role="status">{Array.from({ length: all }, (_, i) => <i key={i} className={i < n ? 'on' : ''} />)}<span>{n}/{all} 已交</span></div>;
-}
-
-function Busy({ children }: { children: ReactNode }) {
-  return <div className="busy"><i /><p>{children}</p></div>;
-}
-
-/** 草稿放在游戏桌上保存：收起行动区、切到资料页、别人提交，都不会清掉 */
-interface Draft { picked: string | null; text: string }
-const BLANK: Draft = { picked: null, text: '' };
-
-function ActionForm({ room, busy, command, draft, setDraft, onSent }: RoomProps & { draft: Draft; setDraft: (d: Draft) => void; onSent: () => void }) {
-  const { picked, text } = draft;
-  const [asking, setAsking] = useState(false);
-  const area = useRef<HTMLDivElement>(null);
-  const working = busy.has('submit');
-  const choice = room.choices.find(c => c.id === picked);
-  // 选了卡又没改字，就按选项提交；改过就只交文字
-  const [more,setMore]=useState(false);
-  const exact: Choice | undefined = choice && (!room.free || text.trim() === choice.label.trim()) ? choice : undefined;
-  const ready = !!exact || (room.free && !!text.trim());
-  const reset = () => { setDraft(BLANK); setAsking(false); };
-  const pick = (c: Choice) => { Snd.tap(); setDraft({ picked: c.id, text: c.label }); setAsking(false); };
-
-  const submit = async (confirmed: boolean) => {
-    if (!ready || working) return;
-    if (exact?.confirm && !confirmed) { setAsking(true); return; }
-    const from = area.current?.querySelector('[aria-pressed=true], textarea')?.getBoundingClientRect(), words = exact?.label ?? text.trim();
-    const ok = await command('submit', { round: room.round, ...(exact ? { choice: exact.id } : { text: text.trim() }), ...(confirmed ? { confirmed: true } : {}) });
-    if (ok) { Snd.stamp(); flySlip(from, room.me, words); reset(); onSent(); } else setAsking(false);
-  };
-
-  if (asking && exact) {
-    return (
-      <div className="ask">
-        <p><b>{exact.label}</b>{exact.hint && <span>{exact.hint}</span>}</p>
-        <p className="sub">这一步可能无法反悔，所以要按住一秒。</p>
-        <div className="row">
-          <HoldButton disabled={working} onDone={() => void submit(true)}>{working ? '正在提交' : '按住，确认'}</HoldButton>
-          <button type="button" className="btn alt" disabled={working} onClick={() => setAsking(false)}>再想想</button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div ref={area}>
-      {room.choices.length > 0 && (
-        <div className="slips">
-          {room.choices.slice(0,more?undefined:4).map(c => <button type="button" key={c.id} className="slip" aria-pressed={exact?.id === c.id} disabled={working} onClick={() => pick(c)}><b>{c.label}</b>{c.hint && <span>{c.hint}</span>}</button>)}
-        </div>
-      )}
-      {room.choices.length>4 && <button type="button" className="expand-options" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'收起其他做法':'更多做法（'+(room.choices.length-4)+'）'}</button>}
-      <form className="cmp" onSubmit={e => { e.preventDefault(); void submit(false); }}>
-        {room.free
-          ? <textarea value={text} maxLength={800} aria-label="你的行动" placeholder={room.choices.length ? '直接写行动或说话' : '写下你的话'} readOnly={working} onChange={e => setDraft({ picked, text: e.target.value })} />
-          : <p className="sub">{exact ? '' : '先选一张'}</p>}
-        <button className="btn" onPointerDown={e=>e.preventDefault()} disabled={!ready || working}>{working ? '正在提交' : '提交行动'}</button>
-      </form>
-    </div>
-  );
 }
 
 interface DockProps extends RoomProps {
@@ -306,15 +239,31 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
   const props: RoomProps = { room, busy, command };
 
   /* 同一轮里别人的动静不能打断正在写的行动，只有进入新一轮才收起行动区 */
-  const turn = `${room.phase}:${room.round}:${!!room.privateTurn}`;
-  const [settled, setSettled] = useState(reveal.current ? '' : turn);
-  if (!reveal.current && settled !== turn) setSettled(turn);
+  const flow = room.phase === 'play' ? room.flow : undefined;
+  /* 连续剧本没有轮次，用场景版本区分。正文读完、真正走到抉择，才露出问题 */
+  const turn = flow ? `flow:${flow.revision}:${!!room.privateTurn}` : `${room.phase}:${room.round}:${!!room.privateTurn}`;
+  const arrived = !reveal.current && (!flow || flow.mode === 'decision');
+  const [settled, setSettled] = useState(arrived ? turn : '');
+  if (arrived && settled !== turn) setSettled(turn);
   const telling = !!reveal.current && settled !== turn;
 
   /* 展开状态和草稿都记着属于哪一轮，换轮自然折起、清空 */
   const [openTurn, setOpenTurn] = useState('');
   const [action, setAction] = useState({ turn: '', draft: BLANK });
   const draft = action.turn === turn ? action.draft : BLANK;
+
+  /* 可以回应的正文：本场已经显示出来的公开叙述和台词 */
+  const fromId = flow?.fromId;
+  const lines = useMemo(() => (fromId === undefined || watching ? [] : reveal.visible.filter(canReply(latest.members, fromId))), [reveal.visible, latest.members, fromId, watching]);
+  const [target, setTarget] = useState('');
+  const aimed = lines.some(l => l.id === target) ? target : '';
+  const raised = !!flow?.handId;
+  const bound = flow?.heldBy.length ? flow.anchorEventId : undefined;
+  const reply = useMemo(() => {
+    if (!lines.length) return undefined;
+    const ids = new Set(lines.map(l => l.id));
+    return { ids, on: raised ? bound : aimed || bound, pick: (id: string) => { if (!raised) setTarget(t => (t === id ? '' : id)); } };
+  }, [lines, bound, aimed, raised]);
 
   /* 聊天红点 */
   const lastChat = room.chat[room.chat.length - 1]?.id ?? '';
@@ -327,6 +276,7 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
      轮到自己之后，同一轮补充的内容不再滚动，只给提示。 */
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLElement>(null);
   const pinned = useRef(true);
   const manual = useRef(0);
   const markScroll = () => { manual.current = performance.now() + 550; };
@@ -365,10 +315,17 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
     const first = content.current?.children[before.current], added = count > before.current, story = telling || wasTelling.current;
     before.current = count;
     wasTelling.current = telling;
-    if (added && story && anchorTurn.current !== turn) { anchorTurn.current = turn; anchor.current = first ?? null; }
+    if (flow) {
+      // 新段落各自顶多滚到开头。正在写字、举着手或面对抉择时不动
+      if (added) {
+        anchor.current = first ?? null;
+        const el = document.activeElement;
+        if (flow.handId || (room.canAct && !telling) || (el instanceof HTMLTextAreaElement && column.current?.contains(el))) pinned.current = false;
+      }
+    } else if (added && story && anchorTurn.current !== turn) { anchorTurn.current = turn; anchor.current = first ?? null; }
     else if (added && !story && room.canAct) pinned.current = false;
     follow(added);
-  }, [count, turn, telling, pane, room.canAct, follow]);
+  }, [count, turn, telling, pane, room.canAct, !!flow, flow?.handId, follow]);
   const onScroll = () => {
     const s = scroller.current;
     if (!s || !s.clientHeight) return;
@@ -384,24 +341,37 @@ export function Table({ room: latest, busy, command, reveal, onRecap, fast, setF
     s.scrollTo({ top: fresh ? top : s.scrollTop + s.clientHeight - 56, behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
+  /* 自己的话说出去了，回到最新的地方听回应 */
+  const said = () => { setTarget(''); pinned.current = true; anchor.current = null; follow(false); };
+
   const tabs: [Tab, string][] = [['card', '角色'], ['clue', `线索 ${room.clues.length}`]];
   if (!solo) tabs.push(['chat', '聊天']);
   return (
     <div className={`tb ${watching ? 'watch' : ''}`} data-pane={pane}>
       <LeftPane room={room} />
-      <section className="tc">
+      <section className="tc" ref={column}>
         {room.battle && <BattleBar battle={room.battle} />}
         <div id="scroll" ref={scroller} onScroll={onScroll} onWheel={markScroll} onTouchMove={markScroll} onKeyDown={markScroll} onPointerDown={markScroll} tabIndex={0} aria-label="剧情">
           <div id="feed" ref={content} aria-live="polite" aria-relevant="additions">
-            <Feed lines={reveal.visible} members={room.members} liveKey={reveal.currentKey} onRolled={reveal.next} />
+            <Feed lines={reveal.visible} members={room.members} liveKey={reveal.currentKey} onRolled={reveal.next} reply={reply} />
           </div>
         </div>
         {behind && <button type="button" className="fresh" onClick={readOn}>下面还有，接着读</button>}
-        <Dock
-          {...props} telling={telling} reveal={reveal} onRecap={onRecap}
-          draft={draft} setDraft={d => setAction({ turn, draft: d })}
-          slim={!wide} open={openTurn === turn} setOpen={o => setOpenTurn(o ? turn : '')}
-        />
+        {flow ? !watching && (
+          <FlowDock
+            {...props} flow={flow} telling={telling} turn={turn}
+            draft={draft} setDraft={d => setAction({ turn, draft: d })}
+            slim={!wide} open={openTurn === turn} setOpen={o => setOpenTurn(o ? turn : '')}
+            lines={lines} target={aimed} setTarget={setTarget} onSaid={said}
+            onSkip={latest.feed.length - reveal.visible.length > 1 ? reveal.skipAll : undefined}
+          />
+        ) : (
+          <Dock
+            {...props} telling={telling} reveal={reveal} onRecap={onRecap}
+            draft={draft} setDraft={d => setAction({ turn, draft: d })}
+            slim={!wide} open={openTurn === turn} setOpen={o => setOpenTurn(o ? turn : '')}
+          />
+        )}
       </section>
       <aside className="tr">
         {watching ? <><h2>角色</h2><Party room={room} /></> : (

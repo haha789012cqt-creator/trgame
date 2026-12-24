@@ -5,13 +5,15 @@ import type { Home, Room, Story } from './contract';
 import { goRoom } from './nav';
 import { readPref, writePref } from './prefs';
 import { Snd } from './sound';
-import { factsOf, storyOf } from './stories';
+import { factsOf, FLOW_TAG, isFlow, storyOf } from './stories';
 import { Modal, vars } from './ui';
 
 export const NICK_MAX = 12;
 export const defaultNick = (homeName: string) => (homeName || readPref('nick') || '').slice(0, NICK_MAX);
 const PHASES: Record<string, string> = { lobby: '等人入座', play: '进行中', end: '已经结束' };
-const phaseText = (r: Home['rooms'][number]) => [PHASES[r.phase], r.phase === 'play' ? r.clock : ''].filter(Boolean).join('，');
+const phaseText = (r: Home['rooms'][number]) => [PHASES[r.phase], r.phase === 'play' && !isFlow(r.story) ? r.clock : ''].filter(Boolean).join('，');
+
+const FlowTag = ({ story }: { story: Story }) => (isFlow(story) ? <span className="flow-tag">{FLOW_TAG}</span> : null);
 
 function JoinForm() {
   const [code, setCode] = useState('');
@@ -61,9 +63,11 @@ function Book({ story, homeName, onClose }: { story: Story; homeName: string; on
       <div className="spread" style={vars({ '--spot': s.spot })}>
         <div className="leaf"><Cover story={story} /></div>
         <form className="page" onSubmit={create}>
+          <FlowTag story={story} />
           <h2>{s.title}</h2>
           <p className="sub">{factsOf(s)}</p>
           <div className="intro">{s.intro.map(p => <p key={p}>{p}</p>)}</div>
+          {isFlow(story) && <p>故事会自己往下走。想说什么、想做什么，随时举手插进去。</p>}
           <p className="sub">自定义行动可能由 AI 理解，房间聊天和私聊不发送给模型。</p>
           <ul className="ticks">{s.rules.map(r => <li key={r}>{r}</li>)}</ul>
           <label className="fld">你的昵称<input value={nick} maxLength={NICK_MAX} autoComplete="nickname" onChange={e => { setNick(e.target.value); setError(''); }} /></label>
@@ -83,32 +87,31 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
   const rooms = home?.rooms ?? [];
   const ids = Object.keys(home?.catalog ?? {});
   const featured = ids[0];
-  if (!featured) return <div className="void">暂无可开的剧本</div>;
+  if (!featured) return <div className="void"><p>{error || '暂无可开的剧本'}</p>{error && <button type="button" className="btn" onClick={onRetry}>重新连接</button>}</div>;
+  const lead = storyOf(featured), others = ids.slice(1);
   const last = rooms.find(r => r.phase !== 'end') ?? rooms[0];
   const rest = rooms.filter(r => r !== last);
+  const turnTo = (id: Story) => { Snd.tap(); setOpen(id); };
   return (
     <div className="lib">
-      {last ? (
-        <section className="cont">
-          <div className="cpic"><Cover story={last.story} /></div>
-          <div>
-            <h1>{last.phase === 'end' ? '上次的结局' : '接着上次的地方'}</h1>
-            <p className="q">《{last.title || storyOf(last.story).title}》</p>
-            <p className="sub">房间 {last.code}，{phaseText(last)}</p>
-            <button type="button" className="btn" onClick={() => goRoom(last.code)}>{last.phase === 'end' ? '看复盘' : last.phase === 'lobby' ? '回到房间' : '回到桌边'}</button>
-          </div>
-        </section>
-      ) : (
-        <section className="cont">
-          <div className="cpic"><Cover story={featured} /></div>
-          <div>
-            <h1>找个剧本，坐下来跑一局</h1>
-            {error
-              ? <><p className="err" role="alert">{error}</p><button type="button" className="btn" onClick={onRetry}>重新连接</button></>
-              : <><p className="q">{home?.ai ? "和朋友开一桌，或独自走进故事。" : "选好角色就能开始，一个人或几个朋友都行。"}</p><button type="button" className="btn" onClick={() => { Snd.tap(); setOpen(featured); }}>翻开《{storyOf(featured).title}》</button></>}
-          </div>
+      {error && <p className="err lib-err" role="alert">{error} <button type="button" className="link" onClick={onRetry}>重新连接</button></p>}
+      {last && (
+        <section className="resume">
+          <div><h2>{last.phase === 'end' ? '上次的结局' : '接着上次的地方'}</h2><p>《{last.title || storyOf(last.story).title}》<span className="sub">房间 {last.code}，{phaseText(last)}</span></p></div>
+          <button type="button" className="btn" onClick={() => goRoom(last.code)}>{last.phase === 'end' ? '看复盘' : last.phase === 'lobby' ? '回到房间' : '回到桌边'}</button>
         </section>
       )}
+      {/* 目录第一本单独摆出来，下面的书架不再重复它的封面 */}
+      <section className="lead-book" style={vars({ '--spot': lead.spot })}>
+        <button type="button" className="lead-pic" tabIndex={-1} aria-hidden="true" onClick={() => turnTo(featured)}><Cover story={featured} /></button>
+        <div className="lead-text">
+          <FlowTag story={featured} />
+          <h1>{lead.title}</h1>
+          <p className="sub">{factsOf(lead)}</p>
+          {lead.intro[0] && <p className="q">{lead.intro[0]}</p>}
+          <button type="button" className="btn" onClick={() => turnTo(featured)}>翻开这本</button>
+        </div>
+      </section>
       <JoinForm />
       {rest.length > 0 && (
         <section className="more">
@@ -118,19 +121,22 @@ export function Library({ home, error, onRetry }: { home: Home | null; error: st
           ))}</ul>
         </section>
       )}
-      <section className="shelf">
-        <div className="shead"><h2>挑一个剧本</h2><span className="sub">{home?.ai ? "AI 主持" : "剧本主持"} · {ids.length} 本</span></div>
-        <div className={ids.length<4?"books featured-books":"books"}>
-          {ids.map(id => (
-            <button type="button" className="book" key={id} onClick={() => { Snd.tap(); setOpen(id); }}>
-              <span className="bc"><Cover story={id} /></span>
-              <span className="book-info"><b>{storyOf(id).title}</b>
-              <span className="sub">{factsOf(storyOf(id))}</span>
-              <span className="blurb">{storyOf(id).intro[0]}</span><span className="open-book">翻开剧本 ↗</span></span>
-            </button>
-          ))}
-        </div>
-      </section>
+      {others.length > 0 && (
+        <section className="shelf">
+          <div className="shead"><h2>书架上还有</h2><span className="sub">{home?.ai ? "AI 主持" : "剧本主持"} · 共 {ids.length} 本</span></div>
+          <div className={`books ${others.length < 4 ? 'featured-books' : ''} ${others.length === 3 ? 'trio' : ''}`}>
+            {others.map(id => (
+              <button type="button" className="book" key={id} onClick={() => turnTo(id)}>
+                <span className="bc"><Cover story={id} /></span>
+                <span className="book-info"><b>{storyOf(id).title}</b>
+                <FlowTag story={id} />
+                <span className="sub">{factsOf(storyOf(id))}</span>
+                <span className="blurb">{storyOf(id).intro[0]}</span><span className="open-book">翻开剧本 ↗</span></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {open && <Book story={open} homeName={home?.name ?? ''} onClose={() => setOpen(null)} />}
     </div>
   );

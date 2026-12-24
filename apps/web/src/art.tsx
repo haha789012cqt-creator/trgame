@@ -41,10 +41,55 @@ function FogCover({ dot, c }: { dot: string; c: string }) {
   );
 }
 
+function PierCover({ dot, c }: { dot: string; c: string }) {
+  const rain = [[24, 84], [70, 118], [112, 78], [150, 128], [262, 176], [36, 168], [282, 112], [134, 196], [16, 232], [276, 236], [88, 66], [184, 214]];
+  return (
+    <>
+      {/* 雨夜与面摊的灯 */}
+      <path d="M0 0h300v320H0z" fill={INK} />
+      <circle cx="222" cy="126" r="74" fill={dot} />
+      <path d="M222 40v52" stroke={PAPER} strokeWidth="4" />
+      <circle cx="225" cy="123" r="15" fill={c} />
+      <path d="M192 118l16-28h28l16 28z" fill={PAPER} stroke={INK} strokeWidth="4" />
+      {/* 渡轮 */}
+      <path d="M112 162v-46M112 118l34 44" fill="none" stroke={PAPER} strokeWidth="3" />
+      <path d="M112 116l-22 8 22 8z" fill={c} stroke={PAPER} strokeWidth="2.500" />
+      <path d="M54 164h20v-30H54z" fill={c} transform="translate(4 3)" />
+      <path d="M54 164h20v-30H54z" fill="none" stroke={PAPER} strokeWidth="4" />
+      <path d="M40 188v-26h108l12 26z" fill={PAPER} />
+      <path d="M22 214v-28h160v28z" fill={PAPER} />
+      <path d="M52 169h18v11H52zM80 169h18v11H80zM108 169h18v11h-18z" fill={c} transform="translate(2 2)" stroke={INK} strokeWidth="3" />
+      {[40, 66, 92, 118, 144].map(x => <circle key={x} cx={x + 6} cy="199" r="6" fill={c} stroke={INK} strokeWidth="3" />)}
+      <path d="M4 212h198l-20 34H26z" fill={INK} stroke={PAPER} strokeWidth="4" />
+      <path d="M12 224h184" stroke={c} strokeWidth="5" />
+      {/* 水面与倒影 */}
+      <path d="M-10 244q20-12 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0v90H-10z" fill={INK} />
+      {[244, 262, 281].map((y, i) => <path key={y} d={`M${-10 - i * 13} ${y}q20-12 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0`} fill="none" stroke={i === 1 ? c : PAPER} strokeWidth={4 - i * .7} />)}
+      {/* 斜雨 */}
+      <g stroke={PAPER} strokeWidth="2.600" strokeLinecap="round">{rain.map(([x, y]) => <path key={`${x}:${y}`} d={`M${x} ${y}l-8 24`} />)}</g>
+      {/* 雨棚 */}
+      <path d="M0 0h300v30H0z" fill={PAPER} />
+      {[0, 1, 2, 3, 4, 5].map(i => <path key={i} d={`M${i * 50} 0h50v34a25 17 0 0 1-50 0z`} fill={i % 2 ? PAPER : c} stroke={INK} strokeWidth="4" />)}
+      {/* 柜台和一碗面 */}
+      <path d="M0 338h300v62H0z" fill={PAPER} />
+      <path d="M0 350h300v50H0z" fill={dot} />
+      <path d="M0 338h300" stroke={INK} strokeWidth="6" />
+      <g fill="none" stroke={PAPER} strokeWidth="7" strokeLinecap="round"><path d="M172 262q-15-17 0-33t0-34" /><path d="M202 262q-15-15 0-29t0-28" /><path d="M232 262q-15-17 0-33" /></g>
+      <path d="M118 286h166q-4 62-58 76v12h-50v-12q-54-14-58-76z" fill={c} transform="translate(5 4)" />
+      <path d="M118 286h166q-4 62-58 76v12h-50v-12q-54-14-58-76z" fill="none" stroke={INK} strokeWidth="6" />
+      <path d="M130 316q71 22 142 0" fill="none" stroke={PAPER} strokeWidth="7" />
+      <ellipse cx="201" cy="286" rx="83" ry="19" fill={PAPER} stroke={INK} strokeWidth="6" />
+      <path d="M140 287q15-13 30 0t30 0 30 0 30 0M150 295q14-10 28 0t28 0 28 0" fill="none" stroke={c} strokeWidth="4" />
+      <path d="M92 300l150-31M90 288l152-27" stroke={PAPER} strokeWidth="10" strokeLinecap="round" />
+      <path d="M92 300l150-31M90 288l152-27" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+    </>
+  );
+}
+
 export function Cover({ story }: { story: Story }) {
   const id = useSvgId('h');
   const info = storyOf(story), c = info.spot;
-  if (story !== 'train' && story !== 'tape' && story !== 'fog') {
+  if (story !== 'train' && story !== 'tape' && story !== 'fog' && story !== 'pier') {
     return <span aria-hidden="true" className="generated-cover" style={{backgroundColor:c}}><small>TR Game</small><strong>{info.title}</strong><small>{info.genre}</small></span>
   }
   const dot = `url(#${id})`;
@@ -56,7 +101,7 @@ export function Cover({ story }: { story: Story }) {
         </pattern>
       </defs>
       <rect width="300" height="400" fill={PAPER} />
-      {story === 'fog' ? <FogCover dot={dot} c={c} /> : story === 'train' ? <>
+      {story === 'fog' ? <FogCover dot={dot} c={c} /> : story === 'pier' ? <PierCover dot={dot} c={c} /> : story === 'train' ? <>
       <circle cx="154" cy="158" r="112" fill={c}/>
       <path d="M0 0h300v96Q150 20 0 96z" fill={INK}/>
       <path d="M52 330V150q0-66 98-66t98 66v180z" fill={INK}/>

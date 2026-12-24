@@ -2,12 +2,13 @@ import { Cover } from './art';
 import { Feed } from './Feed';
 import { goLibrary } from './nav';
 import type { RoomProps } from './RoomPage';
+import { isFlow } from './stories';
 
 export function Recap({ room, busy, command, onBack }: RoomProps & { onBack: () => void }) {
   const votes = room.votes ?? 0, all = room.members.length, watching = !!room.spectator;
   const feed = watching ? room.feed.filter(l => !l.private) : room.feed;
   const nums: [number, string][] = [[feed.filter(l => l.roll).length, watching ? '公开检定' : '你看到的检定']];
-  if (room.total > 0) nums.unshift([Math.max(0, room.total - room.left), '用掉的时段']);
+  if (room.total > 0 && !isFlow(room.story)) nums.unshift([Math.max(0, room.total - room.left), '用掉的时段']);
   if (!watching) nums.push([feed.filter(l => l.private).length, '只给你的纸条']);
   return (
     <div className="rec">

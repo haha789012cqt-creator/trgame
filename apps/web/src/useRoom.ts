@@ -29,6 +29,7 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
   const seq = useRef(0);
   const alive = useRef(true);
   const loading = useRef(false);
+  const realtime = useRef(false);
   const again = useRef(false);
   const quietNext = useRef(false);
   const running = useRef(new Set<string>());
@@ -60,7 +61,7 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       const from = ++seq.current, quietly = quietNext.current;
       quietNext.current = false;
       try {
-        accept(await get<Room>(`/rooms/${code}`), from, quietly);
+        accept(await get<Room>(`/rooms/${code}${realtime.current ? '' : '?playback=poll'}`), from, quietly);
       } catch (e) {
         if (!alive.current) break;
         const status = e instanceof ApiError ? e.status : -1;
@@ -86,21 +87,23 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
   const watching = !!state.room?.spectator;
   useEffect(() => {
     if (!seated) return;
-    const socket = io({ path: '/trgame/socket.io/', withCredentials: true, forceNew: true });
+    const socket = io({ auth: { code }, path: '/trgame/socket.io/', withCredentials: true, forceNew: true });
     let dropped = false;
     socket.on('connect', () => {
+      realtime.current = true;
       if (watching) socket.emit('watch', code); // 每次重连都要重新登记，之后再补取一次
       if (dropped) quietNext.current = true;
       dropped = false;
       void refresh();
     });
-    socket.on('disconnect', () => { dropped = true; });
+    socket.on('disconnect', () => { realtime.current = false; dropped = true; });
     socket.on('changed', () => void refresh());
     const timer = window.setInterval(() => void refresh(), POLL_MS);
     const wake = () => { if (!document.hidden) void refresh(); };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
     return () => {
+      realtime.current = false;
       socket.disconnect();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', wake);
@@ -117,7 +120,8 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       return true;
     } catch (e) {
       // 登录失效由 App 统一接管；加入时恰好满员，重取一次就会变成观战
-      if (alive.current && !(e instanceof ApiError && e.status === 401)) { report.current(messageOf(e), key); void refresh(); }
+      // 续举手是后台动作，失败不弹提示，重取一次就知道手还在不在
+      if (alive.current && !(e instanceof ApiError && e.status === 401)) { if (key !== 'renewHand') report.current(messageOf(e), key); void refresh(); }
       return false;
     } finally {
       running.current.delete(key);
