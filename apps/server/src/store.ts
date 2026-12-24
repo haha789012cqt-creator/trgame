@@ -433,6 +433,7 @@ export class Store {
             ...(expedition
               ? {
                   adventure: true,
+                  uninhabited: p.people?.length === 0,
                   skills,
                   gear: pc.progress?.items,
                   qi: pc.personal?.qi,

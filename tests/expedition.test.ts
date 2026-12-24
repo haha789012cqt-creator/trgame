@@ -184,3 +184,31 @@ test('a region enters the travelled circuit on first visit, not when heard about
   )
   assert.equal(get().journey!.atlas!.length, 3)
 })
+test('expedition questions do not summon a different story or spend an unlearned technique', async () => {
+  const { decide } = await import('../apps/server/src/gm.js')
+  const { consult } = await import('../apps/server/src/consult.js')
+  const { move, get, p, u } = setup()
+  u.progress!.items.push('水袋')
+  assert.doesNotMatch(await consult(get(), '水袋怎么用', [], []), /小舟/)
+  const scene = {
+    adventure: true,
+    story: 'cliff',
+    seat: 'A',
+    facts: [],
+    scene: '山口',
+    prompt: '出招',
+    continuous: { mode: 'decision' as const, topics: [] },
+  }
+  const bad = async () => '{"choice":"strike"}'
+  await assert.rejects(
+    () => decide('我使出叩天门', [{ id: 'strike', label: '格斗' }], bad, scene),
+    /用不了/,
+  )
+  const invented = async () => '{"answer":"你有九枚印，也能使用护心玉。"}'
+  assert.match(await consult(get(), '我们取得了几枚印？', [], [], invented), /尚未取得/)
+  p.nodes.east.steps[0].seal = '石印'
+  move('trace')
+  move('rest')
+  assert.match(await consult(get(), '我拿了几枚印？', [], [], invented), /1 枚印/)
+  assert.match(await consult(get(), '护心玉还在吗？', [], [], invented), /没有护心玉/)
+})

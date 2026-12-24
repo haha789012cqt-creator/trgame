@@ -1,3 +1,4 @@
+import { forms } from '../../../packages/contracts/src/index.js'
 import type { Room } from '../../../packages/contracts/src/index.js'
 import { GameError } from '../../../packages/game-core/src/error.js'
 
@@ -49,6 +50,14 @@ export function checkCapability(
   gear?: string[],
 ) {
   if (inquiry(s) || refusal(s)) return
+  const form = forms.find((name) => s.includes(name))
+  if (form && !options.some((o) => o.label.includes(form) || o.terms?.includes(form))) {
+    throw new GameError(
+      '这一步还用不了「' + form + '」。请核对已学招式、真气和当前场景。没有消耗行动。',
+      422,
+      'unavailable',
+    )
+  }
   const key = s.match(/断浪刀|回风剑|踏石步|推山式|行气疗伤|飞蝗石|金疮药|水袋|麻绳|飞镖|火折子/)?.[0]
   if (key && gear?.includes(key)) return
   if (key && !options.some((o) => o.label.includes(key) || o.terms?.some((t) => t.includes(key)))) {
@@ -66,7 +75,7 @@ export function explain(room: Room, text: string, story: string[] = []): string 
   const card = room.card
   if (/水袋|水囊|递水/.test(text)) {
     if (!room.inventory?.includes('水袋')) return '你的行囊里没有水袋。没有扣除物品或行动。'
-    return '你还带着水袋。向在场的人说清楚要交给谁，例如“我把水袋递给小舟”。对队友请写完整角色名。这里只是询问。'
+    return '你还带着水袋。先看看眼前有什么能用水的地方。非战斗时可以转交同伴，写“我把水袋递给”加上对方完整角色名。这里只是询问。'
   }
   if (/推山式|推山/.test(text) && j) {
     const skill = room.skills?.罗汉拳 ?? 0
@@ -91,8 +100,10 @@ export function explain(room: Room, text: string, story: string[] = []): string 
       : j.ward === 'ready'
         ? '你的护心玉还可用。战斗中受到致命攻击会自动碎裂，留下 1 点生命，每人每局一次。'
         : '行囊里没有护心玉。'
-  if (/几枚印|哪些印|什么印|印记/.test(text) && j?.seals?.length)
+  if (/几枚印|哪些印|什么印|多少枚印|印记/.test(text) && j) {
+    if (!j.seals?.length) return '队伍尚未取得印记。' + j.goal
     return '已取得 ' + j.seals.length + ' 枚印：' + j.seals.join('、') + '。' + j.goal
+  }
   if (/出路|怎么出城|目标|去哪/.test(text) && j) return place + '。' + j.goal + ' ' + room.prompt
   if (/有什么办法|可选|可以做什么|怎么做/.test(text) && room.choices.length)
     return '你可以考虑' + room.choices.map((o) => o.label).join('、') + '。也可以说自己的做法。'

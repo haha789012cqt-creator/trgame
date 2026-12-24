@@ -15,6 +15,12 @@ export async function consult(
   const fallback = () => explain(room, question, facts)
   if (!ask || godlike(question) || !/[\p{L}\p{N}]/u.test(question)) return fallback()
   const j = room.journey
+  if (
+    j &&
+    (/护心玉.{0,5}(还在|能用|用过|碎了|还有)|还有.{0,3}护心玉/.test(question) ||
+      /几枚印|哪些印|什么印|多少枚印/.test(question))
+  )
+    return fallback()
   const events = room.feed
     .filter((l) => !l.segment)
     .slice(-18)
