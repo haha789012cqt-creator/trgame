@@ -1,4 +1,13 @@
-import { equip, journey, mark, remember, techniques, settleHeroes, type Personal } from './journey.js'
+import {
+  equip,
+  handover,
+  journey,
+  mark,
+  remember,
+  techniques,
+  settleHeroes,
+  type Personal,
+} from './journey.js'
 import type { Hero } from '../../contracts/src/index.js'
 import {
   type Flow,
@@ -21,7 +30,7 @@ import {
   type Combat,
   type Progress,
 } from './adventure.js'
-import { seats, validate, activeStats, baseFor, minimum } from './cards.js'
+import { seats, validate, checkValue, activeStats, baseFor, minimum } from './cards.js'
 import { roll } from './dice.js'
 import type { Pack, Step, Option } from './pack.js'
 import { ensure, GameError } from './error.js'
@@ -37,7 +46,7 @@ export type Player = {
   progress?: Progress
 }
 export type Move = { id: string; label: string; text?: string; silent?: boolean; reaction?: string }
-type Log = RecordLine & { to?: string; seat?: string; question?: boolean }
+type Log = RecordLine & { improv?: boolean; to?: string; seat?: string; question?: boolean }
 type Note = { id: string; text: string; readers: string[] }
 export type Game = {
   code: string
@@ -135,7 +144,7 @@ export function options(g: Game, p: Pack, seat: string): Option[] {
       (!o.actors || o.actors.includes(seat)) &&
       (!pc.personal ||
         !o.effect?.skill ||
-        activeStats(pc.card!, g.cast, pc.progress?.growth)[o.effect.skill] > 0) &&
+        checkValue(pc.card!, g.cast, o.effect.skill, pc.progress?.growth) > 0) &&
       (!o.effect?.qi || (pc.personal?.qi ?? 0) >= o.effect.qi) &&
       matches(tags, o.when) &&
       (!o.effect?.use || at(g, seat).progress?.items.includes(o.effect.use)),
@@ -174,7 +183,7 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
     if (check) {
       const acting = check.seat === 'self' ? self! : check.seat
       const pc = at(g, acting)
-      const value = check.override ?? activeStats(pc.card!, g.cast, pc.progress?.growth)[check.skill]
+      const value = check.override ?? checkValue(pc.card!, g.cast, check.skill, pc.progress?.growth)
       ensure(value > 0, '技能未配置')
       const r = roll(
         g.code + '-' + nextId(g),
@@ -353,6 +362,18 @@ function communicate(g: Game, m: Player, c: Cmd) {
   )
 }
 function reply(g: Game, p: Pack, seat: string, c: Cmd, digit: Digit, reaction?: string) {
+  const gift = c.text && handover(g, seat, c.text)
+  if (gift) {
+    const { giver, recipient, item } = gift
+    const bag = giver.progress!.items
+    bag.splice(bag.indexOf(item), 1)
+    recipient.progress!.items.push(item)
+    remember(giver, '把' + item + '交给了' + recipient.card!.name)
+    remember(recipient, '收下了' + giver.card!.name + '的' + item)
+    emit(g, giver.card!.name, c.text!, undefined, seat)
+    emit(g, '主持', recipient.card!.name + '接过了' + item + '，收进行囊。')
+    return
+  }
   const topic = handChoices(g, p, seat).find((t) => t.id === c.choice)
   ensure(
     c.text?.trim() && (topic || (reaction && c.choice === '@roleplay')),
@@ -373,7 +394,10 @@ function reply(g: Game, p: Pack, seat: string, c: Cmd, digit: Digit, reaction?: 
     }
     g.flow!.heard.push(topic.id)
     runSteps(g, p, topic.steps, tagsFor(g), digit, seat)
-  } else if (reaction) emit(g, '主持', reaction)
+  } else if (reaction) {
+    emit(g, '主持', reaction)
+    g.feed.at(-1)!.improv = true
+  }
 }
 export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, reaction?: string, now = 0) {
   const m = player(g, uid),
@@ -455,7 +479,9 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
     g.flow &&
     c.text &&
     n.free &&
-    (c.choice === '@roleplay' || handChoices(g, p, seat).some((t) => t.id === c.choice))
+    (handover(g, seat, c.text) ||
+      c.choice === '@roleplay' ||
+      handChoices(g, p, seat).some((t) => t.id === c.choice))
   ) {
     reply(g, p, seat, c, digit, reaction)
     return

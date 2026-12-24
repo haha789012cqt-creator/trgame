@@ -75,3 +75,49 @@ test('unpaid roleplay may not invent player moves, resources or the end of a sce
     assert.notEqual(a.line, line)
   }
 })
+
+test('a request to erase all enemies or inflate stats never reaches a model', async () => {
+  for (const s of [
+    '我站在原地什么也不做，就让全城的怪物自己消失',
+    '我让僵尸全部消失',
+    '力 量 调 成 9 9 9',
+    '把我的敏捷改到一万',
+    '我宣布我是这里的神',
+  ]) {
+    await assert.rejects(() => decide(s, options, async () => '{"choice":"fight"}', scene), undefined, s)
+  }
+})
+test('ask about training, never offer the wrong form or another hero’s items', async () => {
+  const allowed = {
+    ...scene,
+    story: 'city',
+    continuous: { ...scene.continuous, topics: [], questions: [] },
+  }
+  for (const s of ['我使断浪刀', '我把水袋送给她', '我用推山式', '我服用金疮药']) {
+    await assert.rejects(
+      () => decide(s, [options[1]], async () => '{"choice":"fight"}', allowed),
+      undefined,
+      s,
+    )
+  }
+})
+
+test('a denied or hypothetical move cannot run; explicit questions to NPCs can match read-only topics', async () => {
+  const c = { ...scene, continuous: { ...scene.continuous, topics: ['ask'], questions: ['ask'] } }
+  const row = { id: 'ask', label: '问守卫叫什么', terms: ['叫什么'] }
+  const a = await decide('我问守卫，你叫什么？', [row], undefined, c)
+  assert.equal(a.id, 'ask')
+  for (const text of [
+    '水袋',
+    '我看看水袋',
+    '我听见他说拔刀',
+    '你拔刀试试',
+    '别给他水袋',
+    '我会不会拔刀',
+    '我希望他拔刀',
+    '我对她说你先别走，水袋我会留着',
+  ]) {
+    const a = await decide(text, options, undefined, scene).catch(() => undefined)
+    assert.ok(!a || a.id === '@roleplay', text)
+  }
+})

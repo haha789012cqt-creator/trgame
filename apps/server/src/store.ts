@@ -1,3 +1,4 @@
+import { handover } from '../../../packages/game-core/src/journey.js'
 import { existsSync } from 'node:fs'
 import { explain } from './speech.js'
 import { heroRules } from '../../../packages/game-core/src/wuxia.js'
@@ -54,7 +55,7 @@ const packs = Object.fromEntries(
       return [id, load(id)]
     }),
 )
-const priority = (id: string) => (id === 'pier' ? 0 : id === 'train' ? 1 : 2)
+const priority = (id: string) => (id === 'city' ? 0 : 1)
 const books = Object.fromEntries(
   Object.values(packs)
     .sort((a, b) => priority(a.story) - priority(b.story) || a.story.localeCompare(b.story))
@@ -131,7 +132,16 @@ export class Store {
     const m = player(g, uid)
     ensure(m.seat && g.phase === 'play', '请先入场。', 403)
     const v = view(g, packs[g.story], uid, false)
-    return { answer: explain(v, text) }
+    const visibleFacts = g.feed.filter(
+      (l) => !l.seat && !l.to && !l.improv && !l.question && !l.segment && !l.roll && l.who !== 'AI 主持',
+    )
+    return {
+      answer: explain(
+        v,
+        text,
+        visibleFacts.map((l) => (l.who === '主持' ? '' : l.who + '：') + l.text),
+      ),
+    }
   }
   async home(person: Identity): Promise<Home> {
     if (!person.loggedIn) return { catalog, name: '', loggedIn: false, rooms: [], ai: false }
@@ -285,14 +295,18 @@ export class Store {
       }
       const topics = handChoices(g, p, seat)
       const choices = [...(speaking ? [] : options(g, p, seat)), ...topics]
-      if (n.message && !speaking) action.choice = 'message'
+      if (handover(g, seat, input.text)) action.choice = '@transfer'
+      else if (n.message && !speaking) action.choice = 'message'
       else {
         const started = Date.now()
         let status = 'failed'
         try {
           const expedition = g.cast === 'jianghu'
           const facts = g.feed
-            .filter((l) => (expedition ? !l.roll : !l.seat) && !l.segment && !l.to && l.who !== 'AI 主持')
+            .filter(
+              (l) =>
+                (expedition ? !l.roll && !l.improv : !l.seat) && !l.segment && !l.to && l.who !== 'AI 主持',
+            )
             .slice(expedition ? -14 : -7)
             .map((l) => (g.flow && l.who !== '主持' ? l.who + '：' + l.text : l.text))
           const decision = await decide(input.text, choices, model, {
@@ -302,7 +316,11 @@ export class Store {
             prompt: speaking ? '' : n.prompt,
             facts,
             ...(expedition
-              ? { goal: n.goal, memory: g.players.flatMap((x) => x.personal?.memories ?? []).slice(-12) }
+              ? {
+                  adventure: true,
+                  goal: n.goal,
+                  memory: g.players.find((u) => u.uid === uid)?.personal?.memories.slice(-12),
+                }
               : {}),
             open: !!g.flow || n.cost > 0,
             continuous: g.flow
@@ -318,6 +336,13 @@ export class Store {
               : undefined,
           })
           if (model && verify) await verify()
+          if (expedition && decision.source === 'clarify') {
+            throw new GameError(
+              '请说明对象和手段，或展开「需要提示」选择做法。本次没有结算。',
+              422,
+              'ambiguous',
+            )
+          }
           action.choice = decision.id
           reaction = decision.line
           status = decision.source

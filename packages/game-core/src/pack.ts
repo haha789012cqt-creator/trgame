@@ -8,6 +8,7 @@ const effect = z
     qi: amount.optional(),
     recover: amount.optional(),
     repel: z.boolean().optional(),
+    strand: z.boolean().optional(),
     memory: str.optional(),
     skill: str.optional(),
     difficulty: z.enum(['普通', '困难', '极难']).optional(),

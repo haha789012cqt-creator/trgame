@@ -1,4 +1,4 @@
-import { checkSpeech, inquiry, refusal } from './speech.js'
+import { checkCapability, checkSpeech, inquiry, refusal } from './speech.js'
 import type { Option } from '../../../packages/game-core/src/pack.js'
 import { audit } from './log.js'
 import { ensure, GameError } from '../../../packages/game-core/src/error.js'
@@ -88,6 +88,7 @@ export type Situation = {
   facts: string[]
   seat: string
   prompt: string
+  adventure?: boolean
   memory?: string[]
   goal?: string
   open?: boolean
@@ -199,7 +200,10 @@ export async function decide(
   ask?: Ask,
   context?: Situation,
 ): Promise<Decision> {
-  if (context?.story === 'city') checkSpeech(text)
+  if (context?.story === 'city' || context?.adventure) {
+    checkSpeech(text)
+    checkCapability(text, options)
+  }
   const direct = options.find((o) => o.label === text)
   if (direct) return { id: direct.id, source: 'exact' }
   ensure(
@@ -212,12 +216,17 @@ export async function decide(
   const local = terms ? terms.choice : localAction(text, options, context)
   const open = context !== undefined && context.open !== false
   const flow = context?.continuous
-  const guarded = context?.story === 'city'
+  const guarded = context?.story === 'city' || context?.adventure
   const question = !!flow && inquiry(text)
+  const describing =
+    guarded &&
+    (/^(?:我)?(?:看看|检查|观察|摸摸|打量)(?:自己的|我的)?(?:水袋|背包|腰刀|佩剑|行囊)/.test(text) ||
+      /^(水袋|药包|麻绳|铜铃|车夫|小舟|剑|药|走|桥|门|杀)$/.test(text.trim()))
+
   const mayChoose = (id: string) =>
     !flow ||
     (!(question && flow.plans?.includes(id)) &&
-      (!guarded || (!refusal(text) && (!question || !!flow.questions?.includes(id)))) &&
+      (!guarded || (!describing && !refusal(text) && (!question || !!flow.questions?.includes(id)))) &&
       !terms?.denied.has(id) &&
       (flow.topics.includes(id) || (flow.mode === 'decision' && !question)))
   if (flow && local && mayChoose(local.id) && !/先等|同时|还是|然后/.test(text)) return local
@@ -277,6 +286,7 @@ export async function decide(
       'impossible',
     )
   if (guarded && flow && open) {
+    const clarify = !refusal(text) && !question && !/你好|打招呼|作揖|抱拳/.test(text)
     const line = refusal(text)
       ? '没人替你作主。你仍在原处，手上的东西也没动。'
       : question
@@ -284,7 +294,7 @@ export async function decide(
         : /你好|打招呼|作揖|抱拳/.test(text)
           ? '你行了一礼。四下的动静听得更清楚了。'
           : '这一句还没改变眼前的局面。你想对谁、用什么手段做什么？'
-    return { id: '@roleplay', line, source: 'conversation' }
+    return { id: '@roleplay', line, source: clarify ? 'clarify' : 'conversation' }
   }
   if (flow && open) {
     if (question || invalid === 'ambiguous')

@@ -107,7 +107,7 @@ export async function history(
     `SELECT code,story,state->>'phase' AS phase,state->>'ending' AS ending,
  state->>'summary' AS summary,coalesce(state->'flow'->>'scene','') AS scene,
  coalesce(pc->'card'->>'name','') AS role, pc->'personal'->>'outcome' AS outcome,
- cardinality(roster) AS count, updated_at AS updated, updated_at::text AS stamp
+ cardinality(roster) AS count, updated_at AS updated, to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS stamp
  FROM rooms CROSS JOIN LATERAL jsonb_array_elements(state->'players') pc
  WHERE roster @> ARRAY[$1]::text[] AND pc->>'uid'=$1
  AND ($2::text IS NULL OR state->>'phase'=$2)

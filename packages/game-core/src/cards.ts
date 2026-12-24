@@ -400,3 +400,8 @@ export function validate(story: Story, id: string, input: unknown): Card {
   )
   return c
 }
+
+export function checkValue(card: Card, cast: string, skill: string, growth?: Record<string, number>) {
+  const index = cast === 'jianghu' ? heroRules.attributes.indexOf(skill) : -1
+  return index < 0 ? activeStats(card, cast, growth)[skill] : card.attr[index]
+}

@@ -53,3 +53,38 @@ test('multi-party actions settle once, failed push costs qi, exhausted skill is 
   assert.throws(() => go('A', 'submit', 'push'))
   assert.ok(g.phase === 'play')
 })
+
+test('each player keeps a separate fate, tired party members cannot spend other people’s gear', () => {
+  const { g, p, read, go } = setup(2)
+  const n = p.nodes.start
+  n.actors = 'ABCD'
+  delete g.flow!.lead
+  n.options.push({ id: 'stay', label: '留在城中', effect: { strand: true } })
+  go('A', 'submit', 'cross')
+  go('B', 'submit', 'stay')
+  assert.equal(g.phase, 'end')
+  assert.match(read('A').journey!.outcome!, /平安/)
+  assert.match(read('B').journey!.outcome!, /困在/)
+  assert.ok(!JSON.stringify(read('A')).includes('暂不可再出发'))
+})
+
+test('a new martial hero rolls physical attributes without turning them into trained skills', () => {
+  const { g, p, go, read } = setup()
+  p.nodes.start.options[0].effect = { skill: '力量', pass: '移开障碍' }
+  assert.ok(read().choices.some((o) => o.id === 'cross'))
+  go('A', 'submit', 'cross')
+  assert.equal(g.feed.find((l) => l.roll)?.roll?.skill, 65)
+  assert.ok(!g.players[0].personal?.marks.includes('力量'))
+})
+test('an explicit handover moves exactly one item and does not charge or replace the waiting actor', () => {
+  const { g, p, read } = setup(2)
+  g.players[1].card!.name = '巫青'
+  const c = { type: 'submit', text: '我把水袋递给巫青', round: g.round }
+  command(g, p, 'A', c, () => 1)
+  assert.equal(read('B').inventory!.filter((x) => x === '水袋').length, 2)
+  assert.ok(!read('A').inventory!.includes('水袋'))
+  assert.match(read('B').journey!.memories.join(''), /水袋/)
+  assert.equal(g.round, 1)
+  assert.throws(() => command(g, p, 'A', c, () => 1))
+  assert.ok(!JSON.stringify(read('X')).includes('见闻与交情'))
+})

@@ -2,7 +2,7 @@ import { mark, remember, techniques } from './journey.js'
 import type { Game, Player } from './game.js'
 import type { Pack, Encounter, Effect } from './pack.js'
 import type { Roll, Room } from '../../contracts/src/index.js'
-import { activeStats } from './cards.js'
+import { activeStats, checkValue } from './cards.js'
 import { roll } from './dice.js'
 import { ensure } from './error.js'
 
@@ -60,7 +60,7 @@ function restore(team: Player[], n: number, tell: Narrate) {
 }
 function check(g: Game, pc: Player, fx: Effect, bonus: number, tell: Narrate, digit: Digit) {
   if (!fx.skill) return
-  const value = activeStats(pc.card!, g.cast, pc.progress?.growth)[fx.skill]
+  const value = checkValue(pc.card!, g.cast, fx.skill, pc.progress?.growth)
   ensure(value > 0, '剧本中的技能未配置')
   const dice = roll(
     g.code + '-' + ++g.seq,
@@ -150,6 +150,7 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
     }
     if (f.pass) tell('主持', f.pass)
     remember(pc, f.memory)
+    if (f.strand && pc.personal) pc.personal.lost = true
     if (f.recover && pc.personal) pc.personal.qi = Math.min(pc.personal.maxQi, pc.personal.qi + f.recover)
     if (f.repel && b) {
       staggered = true

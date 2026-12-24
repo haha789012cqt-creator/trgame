@@ -93,3 +93,36 @@ test(
     assert.ok(!continued.inventory?.includes('水袋'))
   },
 )
+
+test(
+  'archive pagination goes past 24 rooms and only surfaces the logged in account’s legacy runs',
+  { skip: process.env.TR_TEST_DB !== 'yes' },
+  async (t) => {
+    assert.ok(process.env.PGDATABASE?.endsWith('_test'))
+    const cookie = (await useProvider(t))(Math.floor(Math.random() * 1000000) + 27000000)
+    const app = await serve(0, true)
+    t.after(() => app.close())
+    async function ask(path: string, story?: string, status = 200) {
+      const r = await fetch(app.url + '/api/' + path, {
+        method: story ? 'POST' : 'GET',
+        headers: { cookie, origin: app.url, 'content-type': 'application/json' },
+        body: story ? JSON.stringify({ story, nick: '归客', requestId: randomUUID() }) : undefined,
+      })
+      assert.equal(r.status, status)
+      return r.json()
+    }
+    const first = await ask('rooms', 'train')
+    await Promise.all(Array.from({ length: 25 }, () => ask('rooms', 'city')))
+    const list = []
+    let page = await ask('history')
+    for (let i = 0; i < 4; i++) {
+      list.push(...page.entries)
+      if (!page.next) break
+      page = await ask('history?cursor=' + encodeURIComponent(page.next))
+    }
+    assert.equal(new Set(list.map((e) => e.code)).size, 26)
+    assert.equal(list.at(-1).code, first.code)
+    assert.equal((await ask('history?q=' + encodeURIComponent('零号站'))).entries.length, 1)
+    await ask('history?cursor=1111%7CAAAAAA', undefined, 400)
+  },
+)

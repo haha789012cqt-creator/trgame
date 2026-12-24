@@ -159,7 +159,14 @@ export async function serve(port: number, legacyFixtures = false) {
           cursor: z
             .string()
             .max(80)
-            .regex(/^[\d .:+-]+\|[A-Z0-9]{6}$/)
+            .refine((cursor) => {
+              const fields = cursor.split('|')
+              return (
+                fields.length === 2 &&
+                z.iso.datetime().safeParse(fields[0]).success &&
+                code.safeParse(fields[1]).success
+              )
+            })
             .optional(),
           q: z.string().trim().max(80).optional(),
           phase: z.enum(['play', 'end', 'lobby']).optional(),

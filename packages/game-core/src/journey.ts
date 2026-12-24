@@ -28,7 +28,8 @@ export function remember(u: Player, memory?: string) {
   if (memory && u.personal && !u.personal.memories.includes(memory)) u.personal.memories.push(memory)
 }
 export function mark(u: Player, skill: string) {
-  if (u.personal && !u.personal.marks.includes(skill)) u.personal.marks.push(skill)
+  if (u.personal && !heroRules.attributes.includes(skill) && !u.personal.marks.includes(skill))
+    u.personal.marks.push(skill)
 }
 export function settleHeroes(g: Game, digit: () => number) {
   if (g.cast !== 'jianghu' || g.phase !== 'end') return
@@ -36,7 +37,7 @@ export function settleHeroes(g: Game, digit: () => number) {
     const a = u.personal!,
       h = u.progress!
     if (a.outcome) continue
-    const lost = !h.hp || !!g.stranded
+    const lost = !h.hp || !!g.stranded || !!a.lost
     a.lost = lost
     const stats = activeStats(u.card!, g.cast, h.growth)
     const lessons: string[] = []
@@ -52,7 +53,7 @@ export function settleHeroes(g: Game, digit: () => number) {
       }
     a.outcome = [
       lost ? '困在城中，暂不可再出发。' : '平安离开，可带卡再出发。',
-      a.memories.length ? '还记得' + a.memories.slice(-2).join('，') + '。' : '',
+      a.memories.length ? '还记得' + a.memories.join('，') + '。' : '',
       lessons.length ? '团后研习（骰点 / 原值）' + lessons.join('、') + '。' : '',
     ].join('')
   }
@@ -180,4 +181,22 @@ export function techniques(u: Player): Option[] {
       (!f?.qi || a.qi >= f.qi) &&
       (!f?.use || u.progress!.items.includes(f.use)),
   )
+}
+
+// Strict declaration grammar. A model cannot transfer a player's equipment by choosing an ID.
+export function handover(g: Game, seat: string, text: string) {
+  if (g.cast !== 'jianghu' || g.battle || g.phase !== 'play') return
+  const match =
+    /^(?:我)?(?:把|将)(?:我的|随身的)?(?:一[个只枚份根瓶])?([\p{L}]{1,16}?)(?:递给|交给|送给|转交给)([\p{L}\p{N} ·•_-]{1,16})[。！!]?$/u.exec(
+      text.trim(),
+    )
+  if (!match) return
+  const [, item, name] = match
+  const others = g.players.filter((u) => u.seat !== seat && u.card?.name === name)
+  if (!others.length) return
+  ensure(others.length === 1, '同行者重名，暂不能确定交给谁。', 422)
+  const giver = g.players.find((u) => u.seat === seat)
+  ensure(giver && giver.progress?.items.includes(item), '你没有这件物品，不能转交。', 422)
+  ensure(!g.pending[seat] && others[0].progress?.hp, '当前不能转交，请等对方可以接手。', 409)
+  return { giver, recipient: others[0], item }
 }
