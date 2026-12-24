@@ -221,7 +221,7 @@ const watchBase: Record<string, number> = {
   导航: 10,
   信用评级: 0,
 }
-export const baseFor = (cast: string) => (cast === 'watch' ? watchBase : BASE)
+export const baseFor = (cast: string) => (cast === 'watch' || cast === 'travellers' ? watchBase : BASE)
 function warden(
   id: string,
   name: string,
@@ -285,7 +285,51 @@ const watch = [
     ['格斗', '急救', '攀爬', '说服'],
   ),
 ]
-export const seats = (story: Story) => (story === 'train' ? train : story === 'watch' ? watch : tape)
+// A ticket is all these people have in common. Their reasons are personal, not a group mission.
+const travellers: Seat[] = [
+  warden(
+    'A',
+    '沈秋白',
+    '照相馆学徒',
+    '外婆说要拍张全家福。你带着最后半卷胶片，准备坐夜车回家。',
+    ['折叠相机', '半卷胶片', '车票'],
+    [50, 50, 50, 60, 40, 60, 80, 70],
+    ['侦查', '聆听', '图书馆使用', '机械维修', '潜行', '心理学', '说服', '导航'],
+    ['急救', '攀爬', '闪避', '投掷'],
+  ),
+  warden(
+    'B',
+    '闻晴',
+    '实习护士',
+    '调岗的报到信压在箱底。明早迟到了，恐怕连宿舍都分不到。',
+    ['纱布', '手表', '车票'],
+    [40, 50, 50, 50, 70, 60, 60, 80],
+    ['急救', '心理学', '说服', '侦查', '聆听', '图书馆使用', '攀爬', '潜行'],
+    ['机械维修', '导航', '投掷', '闪避'],
+  ),
+  warden(
+    'C',
+    '方时安',
+    '钟表修理匠',
+    '师傅突然退回了你寄去的怀表。你想趁他没关铺，当面问个明白。',
+    ['怀表', '螺丝刀', '车票'],
+    [40, 50, 50, 50, 70, 60, 80, 60],
+    ['机械维修', '侦查', '聆听', '导航', '图书馆使用', '说服', '攀爬', '急救'],
+    ['心理学', '闪避', '潜行', '投掷'],
+  ),
+  warden(
+    'D',
+    '顾遥',
+    '巡回戏班的提词员',
+    '你辞了戏班，赶去邻县赴一场没人看好的婚礼。你记得每个演员怎样停顿。',
+    ['旧台本', '蓝铅笔', '车票'],
+    [50, 50, 50, 70, 40, 60, 80, 60],
+    ['聆听', '说服', '心理学', '侦查', '潜行', '导航', '图书馆使用', '急救'],
+    ['机械维修', '闪避', '攀爬', '投掷'],
+  ),
+]
+export const seats = (story: Story) =>
+  story === 'travellers' ? travellers : story === 'train' ? train : story === 'watch' ? watch : tape
 export const minimum = (cast: string) => (cast === 'train' ? 4 : 1)
 export const activeStats = (card: Card, cast: string, growth: Record<string, number> = {}) => {
   const initial = skills(card, cast)

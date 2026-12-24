@@ -18,6 +18,7 @@ export function initialProgress(pc: Player): Progress {
 }
 export function actors(g: Game, p: Pack) {
   const { actors } = p.nodes[g.node]
+  if (actors === 'lead' && g.flow) return g.flow.lead ?? ''
   return [...actors]
     .filter((seat) => g.players.some((m) => m.seat === seat && (m.progress?.hp ?? 1) > 0))
     .join('')

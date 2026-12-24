@@ -55,7 +55,18 @@ export type RecordLine = {
   segment?: boolean
 }
 export type Choice = { id: string; label: string; hint?: string; confirm?: boolean }
+export type FlowView = {
+  mode: 'reading' | 'decision'
+  revision: number
+  lead?: string
+  canRaise: boolean
+  handId?: string
+  heldBy: string[]
+  anchorEventId?: string
+  fromId: string
+}
 export type Room = {
+  flow?: FlowView
   spectator?: boolean
   minPlayers?: number
   maxHp?: number

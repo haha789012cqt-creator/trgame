@@ -72,15 +72,29 @@ const step = z
       .optional(),
   })
   .strict()
+const topic = z
+  .object({
+    id: key,
+    label: str,
+    terms: z.array(str.min(1)).min(1),
+    when: str.optional(),
+    steps: z.array(step).min(1),
+  })
+  .strict()
+export type Topic = z.infer<typeof topic>
+
 const node = z
   .object({
-    actors: str,
+    actors: str.default(''),
+    passage: z.boolean().optional(),
+    focus: key.optional(),
+    talk: z.array(topic).optional(),
     encounter: encounter.optional(),
     private: z.boolean().optional(),
     cost: z.number().int().min(0).max(1).default(0),
     scene: str.optional(),
-    prompt: str,
-    options: z.array(option),
+    prompt: str.default(''),
+    options: z.array(option).default([]),
     free: z.boolean().default(true),
     steps: z.array(step).min(1),
     enter: z.array(step).default([]),
@@ -90,7 +104,7 @@ const node = z
 export const packSchema = z
   .object({
     story: key,
-    cast: z.enum(['train', 'tape', 'watch']).optional(),
+    cast: z.enum(['train', 'tape', 'watch', 'travellers']).optional(),
     info: z
       .object({
         genre: str.optional(),
@@ -111,14 +125,65 @@ export const packSchema = z
   .strict()
   .superRefine((p, ctx) => {
     if (!p.nodes.start) ctx.addIssue({ code: 'custom', message: '缺少开场节点' })
+    const continuous = p.cast === 'travellers'
+    const ids = new Set<string>()
+    const checked = new Set<string>()
+    function visit(id: string, path: Set<string>) {
+      if (!p.nodes[id]?.passage || checked.has(id)) return
+      if (path.has(id)) {
+        ctx.addIssue({ code: 'custom', message: '连续叙述不能循环 ' + id })
+        return
+      }
+      path.add(id)
+      for (const step of p.nodes[id].steps) if (step.next) visit(step.next, path)
+      path.delete(id)
+      checked.add(id)
+    }
     for (const [id, n] of Object.entries(p.nodes)) {
-      if (!n.options.length || !n.steps.some((s) => s.next || s.end))
+      if (continuous) {
+        visit(id, new Set())
+        const issue = (message: string) => ctx.addIssue({ code: 'custom', message: id + ' ' + message })
+        if (n.private || n.encounter) issue('连续场景使用公开正文，私密信息只给当事人')
+        if (n.passage) {
+          if (n.actors || n.cost || n.options.length || !n.enter.length || n.focus)
+            issue('过场不得索取行动、扣时或选择席位')
+        } else if (!['lead', 'ABCD'].includes(n.actors) || !n.prompt)
+          issue('必须指定本次需要做决定的玩家')
+        if (n.steps.at(-1)?.when || !(n.steps.at(-1)?.end || n.steps.at(-1)?.next))
+          issue('需要不带条件的保底去向')
+        if (
+          [...n.enter, ...n.steps].some(
+            (s) =>
+              (s.check && s.check.seat !== 'self') || (s.to && s.to !== 'self') || (s.give && !s.to),
+          )
+        )
+          issue('可变人数的检定和纸条必须给实际行动人')
+        if ((n.passage || n.actors === 'ABCD') && [...n.enter, ...n.steps].some((s) => s.check || s.to))
+          issue('个人信息需要当事人')
+        for (const t of n.talk ?? []) {
+          if (ids.has(t.id)) issue('插话主题编号重复')
+          ids.add(t.id)
+          if (
+            t.steps.some(
+              (s) =>
+                s.end ||
+                s.next ||
+                (s.to && s.to !== 'self') ||
+                (s.check && s.check.seat !== 'self') ||
+                (s.give && !s.to),
+            )
+          )
+            issue('插话只能影响已声明事实或自己的线索')
+        }
+      } else if (n.passage || n.talk || n.focus)
+        ctx.addIssue({ code: 'custom', message: '仅连续剧本支持过场与插话' })
+      if ((!n.passage && !n.options.length) || !n.steps.some((s) => s.next || s.end))
         ctx.addIssue({ code: 'custom', message: id + ' 缺少行动或后续节点' })
       if (!n.cost && n.steps.some((s) => s.next === id))
         ctx.addIssue({ code: 'custom', message: id + ' 不耗时的自循环' })
       if (n.enter.some((s) => s.next || s.end || s.check))
         ctx.addIssue({ code: 'custom', message: id + ' 开场只能展示信息' })
-      const allowed = ['train', 'watch'].includes(p.cast ?? p.story) ? 'ABCD' : 'S'
+      const allowed = ['train', 'watch', 'travellers'].includes(p.cast ?? p.story) ? 'ABCD' : 'S'
       if (
         (p.cast ?? p.story) === 'watch' &&
         (n.actors !== 'ABCD' || n.steps.some((s) => s.check) || !n.cost)
@@ -128,12 +193,15 @@ export const packSchema = z
       if (n.encounter && (!n.cost || n.private))
         ctx.addIssue({ code: 'custom', message: id + ' 战斗必须公开且计时' })
       const audience = [
-        ...n.actors,
+        ...(continuous && n.actors === 'lead' ? '' : n.actors),
         ...n.options.flatMap((o) => [...(o.actors ?? '')]),
-        ...[...n.steps, ...n.enter].flatMap((s) => [...(s.to ?? ''), ...(s.check?.seat ?? '')]),
+        ...(continuous ? [] : [...n.steps, ...n.enter]).flatMap((s) => [
+          ...(s.to ?? ''),
+          ...(s.check?.seat ?? ''),
+        ]),
       ]
       if (
-        !n.actors ||
+        (!n.passage && !n.actors) ||
         audience.some((k) => !allowed.includes(k)) ||
         new Set(n.actors).size !== n.actors.length
       )

@@ -1,0 +1,13 @@
+{
+  "story":"pier","cast":"travellers","title":"末班船靠岸以前 · 公开演练","total":1,"scene":"候车室",
+  "info":{"genre":"连续叙事","intro":["你在车站等雨停。可以举手插话，也可以听下去。"],"time":"约 3 分钟","spot":"#E67350"},
+  "opening":["公开演练 · 不必每句话都回答。"],"truth":"问过路的人会在离开时获得回应。",
+  "nodes":{
+    "start":{"passage":true,"enter":[{"say":"一位老人走过来。"},{"say":"雨停了。"}],
+      "talk":[{"id":"map","label":"问路","terms":["问路","怎么走"],"steps":[{"set":"met","say":"老人指了指车站的方向。"}]}],
+      "steps":[{"next":"choice"}]},
+    "choice":{"actors":"lead","focus":"met","prompt":"车就要开了。你打算坐哪班？",
+      "options":[{"id":"home","label":"坐这班车","terms":["上车","出发"]},{"id":"wait","label":"等下一班","terms":["下一班"]}],
+      "steps":[{"when":"met","say":"老人冲{met}挥了挥手。"},{"when":"act:home","end":"抵达","say":"终于到家了。"},{"end":"留下","say":"你在车站多留了一会儿。"}]}
+  }
+}

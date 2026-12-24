@@ -1,3 +1,15 @@
+import {
+  type Flow,
+  nextWindow,
+  flowView,
+  expireHands,
+  handChoices,
+  raise,
+  release,
+  validateHand,
+  personalize,
+  matches,
+} from './flow.js'
 import type { Room, RecordLine, Card, Roll, Story } from '../../contracts/src/index.js'
 import {
   actors,
@@ -25,6 +37,7 @@ type Log = RecordLine & { to?: string; seat?: string }
 type Note = { id: string; text: string; readers: string[] }
 export type Game = {
   code: string
+  flow?: Flow
   story: Story
   cast: string
   node: string
@@ -46,6 +59,9 @@ export type Game = {
 }
 export type Cmd = {
   type: string
+  handId?: string
+  sceneRevision?: number
+  anchorEventId?: string
   seat?: string
   card?: unknown
   to?: string
@@ -91,18 +107,11 @@ export function open(p: Pack, code: string, uid: string, nick: string): Game {
 const at = (g: Game, seat: string) => g.players.find((m) => m.seat === seat)!
 const clock = (g: Game, p: Pack) => {
   const n = Math.max(0, p.total - g.elapsed)
+  if (g.cast === 'travellers') return p.nodes[g.node].scene ?? p.scene
   if (g.cast === 'watch') return '余 ' + n + ' 轮'
   return g.cast === 'train'
     ? '还剩 ' + n + ' 段'
     : String(Math.floor(n / 2)).padStart(2, '0') + ':' + (n % 2 ? '30' : '00')
-}
-function matches(tags: Set<string>, when = '') {
-  return when.split('|').some((group) =>
-    group
-      .trim()
-      .split(/\s+/)
-      .every((t) => !t || (t.startsWith('!') ? !tags.has(t.slice(1)) : tags.has(t))),
-  )
 }
 function tagsFor(g: Game) {
   return new Set([...g.flags, 't' + g.elapsed])
@@ -136,11 +145,12 @@ function give(g: Game, text: string, to: string) {
   else g.clues.push({ id: nextId(g), text, readers })
 }
 type Digit = () => number
-function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Digit) {
+function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Digit, speaker?: string) {
   const n = p.nodes[g.node]
   for (const s of steps) {
     if (!matches(tags, s.when)) continue
-    const to = s.to ?? (n.private ? n.actors : undefined)
+    const self = speaker ?? g.flow?.lead
+    const to = s.to === 'self' ? self : (s.to ?? (n.private ? n.actors : undefined))
     const visibility =
       to && g.players.length > 1 && g.players.every((u) => u.seat && to.includes(u.seat))
         ? undefined
@@ -151,12 +161,16 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
     }
     for (const word of s.set?.split(' ') ?? []) {
       tags.add(word)
-      if (!g.flags.includes(word)) g.flags.push(word)
+      if (!g.flags.includes(word)) {
+        g.flags.push(word)
+        if (g.flow && self) g.flow.owners[word] = self
+      }
     }
     const check = s.check
     if (check) {
-      const pc = at(g, check.seat)
-      const value = check.override ?? skills(pc.card!)[check.skill]
+      const acting = check.seat === 'self' ? self! : check.seat
+      const pc = at(g, acting)
+      const value = check.override ?? skills(pc.card!, g.cast)[check.skill]
       ensure(value > 0, '技能未配置')
       const r = roll(
         g.code + '-' + nextId(g),
@@ -177,11 +191,11 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
       give(g, s.give, to)
       emit(g, '线索', s.give, visibility)
     }
-    if (s.say) emit(g, s.as ?? '主持', s.say, visibility)
+    if (s.say) emit(g, s.as ?? '主持', g.flow ? personalize(g, s.say, self) : s.say, visibility)
     if (s.end) {
       g.phase = 'end'
       g.ending = s.end
-      g.summary = s.say ?? s.end
+      g.summary = g.flow ? personalize(g, s.say ?? s.end, self) : (s.say ?? s.end)
       g.pending = {}
       return
     }
@@ -191,7 +205,62 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
     }
   }
 }
-function enter(g: Game, p: Pack, digit: Digit) {
+export { handChoices } from './flow.js'
+
+function beginScene(g: Game, p: Pack, digit: Digit, now: number) {
+  const f = g.flow!
+  // A sequence of conditional lines can be empty. Only move to the next decision, never beyond it.
+  for (let hop = 0; hop <= Object.keys(p.nodes).length; hop++) {
+    const n = p.nodes[g.node]
+    if (!f.nodes.includes(g.node)) {
+      f.nodes.push(g.node)
+      f.cursor = 0
+      if (n.scene && g.feed.at(-1)?.text !== n.scene)
+        emit(g, '', n.scene, undefined, undefined, undefined, true)
+    }
+    if (!n.passage) {
+      delete f.due
+      if (n.actors === 'lead') {
+        const candidate = n.focus && f.owners[n.focus]
+        f.lead = candidate || g.players[g.round % g.players.length].seat
+      }
+      g.round++
+      runSteps(g, p, n.enter, tagsFor(g), digit)
+      if (n.prompt) emit(g, '主持', personalize(g, n.prompt, f.lead))
+      return
+    }
+    while (f.cursor < n.enter.length) {
+      const prior = g.feed.length
+      runSteps(g, p, [n.enter[f.cursor++]], tagsFor(g), digit)
+      if (g.feed.length === prior) continue
+      const line = g.feed.at(-1)!
+      f.due = now + Math.min(7600, Math.max(2300, 950 + line.text.length * 128))
+      return
+    }
+    runSteps(g, p, n.steps, tagsFor(g), digit)
+    if (g.phase !== 'play') {
+      delete f.due
+      return
+    }
+  }
+  throw new GameError('这一段的衔接有误，请检查剧本。')
+}
+
+export function advance(g: Game, p: Pack, digit: Digit, now: number) {
+  if (!g.flow || g.phase !== 'play') return false
+  const changed = expireHands(g, now)
+  const f = g.flow
+  if (Object.keys(f.hands).length || f.due == null || f.due > now) return changed
+  beginScene(g, p, digit, now)
+  return true
+}
+function enter(g: Game, p: Pack, digit: Digit, now: number) {
+  if (g.cast === 'travellers') {
+    g.pending = {}
+    g.flow = nextWindow(g)
+    beginScene(g, p, digit, now)
+    return
+  }
   g.round++
   g.pending = {}
   const n = p.nodes[g.node],
@@ -214,7 +283,7 @@ function enter(g: Game, p: Pack, digit: Digit) {
     )
   runSteps(g, p, n.enter, tagsFor(g), digit)
 }
-function resolve(g: Game, p: Pack, digit: Digit) {
+function resolve(g: Game, p: Pack, digit: Digit, now: number) {
   const n = p.nodes[g.node]
   g.elapsed = Math.min(g.elapsed + n.cost, p.total)
   const tags = tagsFor(g)
@@ -240,7 +309,7 @@ function resolve(g: Game, p: Pack, digit: Digit) {
     g.pending = {}
     return
   }
-  if (g.phase === 'play') enter(g, p, digit)
+  if (g.phase === 'play') enter(g, p, digit, now)
 }
 function communicate(g: Game, m: Player, c: Cmd) {
   if (c.type === 'chat') {
@@ -267,9 +336,39 @@ function communicate(g: Game, m: Player, c: Cmd) {
     c.to === 'all' ? undefined : [m.seat, ...recipients].join(''),
   )
 }
-export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, reaction?: string) {
+function reply(g: Game, p: Pack, seat: string, c: Cmd, digit: Digit, reaction?: string) {
+  const topic = handChoices(g, p, seat).find((t) => t.id === c.choice)
+  ensure(
+    c.text?.trim() && (topic || (reaction && c.choice === '@roleplay')),
+    '有人已经改变了现场，请重新看一下。',
+    409,
+  )
+  emit(g, at(g, seat).card!.name, c.text!, undefined, seat)
+  if (topic) {
+    g.flow!.heard.push(topic.id)
+    runSteps(g, p, topic.steps, tagsFor(g), digit, seat)
+  } else if (reaction) emit(g, '主持', reaction)
+}
+export function command(
+  g: Game,
+  p: Pack,
+  uid: string,
+  c: Cmd,
+  digit: Digit,
+  reaction?: string,
+  now = 0,
+) {
   const m = player(g, uid),
     seat = m.seat ?? ''
+  expireHands(g, now)
+  if (c.type === 'raiseHand') return raise(g, seat, c, now)
+  if (c.type === 'renewHand' || c.type === 'releaseHand' || c.type === 'intervene') {
+    validateHand(g, seat, c, now)
+    if (c.type !== 'intervene') return release(g, seat, now, c.type === 'renewHand')
+    reply(g, p, seat, c, digit, reaction)
+    release(g, seat, now)
+    return
+  }
   if (c.type === 'chat' || c.type === 'share') return communicate(g, m, c)
   if (g.phase === 'lobby') {
     if (c.type === 'leave') {
@@ -302,7 +401,7 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
     for (const u of g.players) u.luck = 5 * (d6() + d6() + d6())
     if (g.cast === 'watch') for (const u of g.players) u.progress = initialProgress(u)
     for (const text of p.opening) emit(g, '主持', text)
-    enter(g, p, digit)
+    enter(g, p, digit, now)
     return
   }
   if (c.type === 'vote' && g.phase === 'end') {
@@ -316,15 +415,25 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
     delete g.pending[seat]
     return
   }
+  ensure(!g.flow || !Object.keys(g.flow.hands).length, '有人举手，请听完再决定。', 409)
   ensure(c.type === 'submit', '操作不可用')
+  if (
+    g.flow &&
+    c.text &&
+    n.free &&
+    (c.choice === '@roleplay' || handChoices(g, p, seat).some((t) => t.id === c.choice))
+  ) {
+    reply(g, p, seat, c, digit, reaction)
+    return
+  }
   const a: Option | undefined =
-    c.choice === '@roleplay' && reaction && n.free && n.cost && c.text
+    c.choice === '@roleplay' && reaction && n.free && (n.cost || g.flow) && c.text
       ? { id: '@roleplay', label: '自由行动' }
       : options(g, p, seat).find((o) => o.id === c.choice && (!o.hidden || c.text))
   if (!a) throw new GameError('这个行动暂时无法执行，请换个具体做法')
   ensure(!a.confirm || c.confirmed, '此选择无法撤销，请使用对应选项并确认')
   g.pending[seat] = { id: a.id, label: a.label, text: c.text, silent: a.silent, reaction }
-  if ([...actors(g, p)].every((id) => g.pending[id])) resolve(g, p, digit)
+  if ([...actors(g, p)].every((id) => g.pending[id])) resolve(g, p, digit, now)
 }
 export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<string> = new Set()): Room {
   const member = g.players.find((x) => x.uid === uid)
@@ -338,7 +447,12 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
   const seat = m.seat ?? '',
     n = p.nodes[g.node],
     active = g.phase === 'play'
-  const canAct = !!(active && seat && actors(g, p).includes(seat)),
+  const canAct = !!(
+      active &&
+      seat &&
+      actors(g, p).includes(seat) &&
+      !Object.keys(g.flow?.hands ?? {}).length
+    ),
     hidden = active && n.private && !canAct
   const roster = seats(g.cast)
   const list = g.players.map((u) => ({
@@ -356,6 +470,7 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
   }))
   return {
     code: g.code,
+    flow: flowView(g, p, seat),
     story: g.story,
     version: g.version,
     me: m.id,
@@ -384,12 +499,13 @@ export function view(g: Game, p: Pack, uid: string, ai: boolean, online: Set<str
     luck: m.luck,
     round: hidden ? 0 : g.round,
     clock: clock(g, p),
-    left: p.total - g.elapsed,
-    total: p.total,
+    left: g.flow ? 0 : p.total - g.elapsed,
+    total: g.flow ? 0 : p.total,
     scene: hidden ? p.scene : (n.scene ?? p.scene),
     canAct,
     privateTurn: canAct && n.private,
-    prompt: active && !hidden && !spectator ? n.prompt : '',
+    prompt:
+      active && !hidden && !spectator ? (g.flow ? personalize(g, n.prompt, g.flow.lead) : n.prompt) : '',
     choices: options(g, p, seat)
       .filter((o) => !o.hidden)
       .map(({ id, label, hint, confirm }) => ({ id, label, hint, confirm })),
