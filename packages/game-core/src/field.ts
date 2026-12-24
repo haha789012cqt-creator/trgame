@@ -19,11 +19,18 @@ export function journal(g: Game, p: Pack, reader: Player) {
     )
       continue
     if (row.segment) {
+      const prior = seen.get(scene)
       scene = row.text
       const area = p.atlas?.find((a) => a.name === scene)
-      seen.delete(scene)
+      const links = seen.get(scene)?.links ?? []
+      if (area?.region && prior?.links && prior.name !== scene) {
+        if (!prior.links.includes(scene)) prior.links.push(scene)
+        if (!links.includes(prior.name)) links.push(prior.name)
+      }
+      if (!area?.region || !seen.get(scene)?.links) seen.delete(scene)
       seen.set(scene, {
         name: scene,
+        ...(area?.region ? { region: area.region, links } : {}),
         description: area?.description ?? '亲自走过的地点',
         status: scene === g.flow?.scene ? 'current' : 'visited',
         event: row.id,
@@ -61,7 +68,13 @@ export function journal(g: Game, p: Pack, reader: Player) {
       reader.progress?.items.includes(a.chart) &&
       (!seen.has(a.name) || seen.get(a.name)!.status === 'heard')
     ) {
-      seen.set(a.name, { name: a.name, description: a.description, status: 'chart', via: a.chart })
+      seen.set(a.name, {
+        name: a.name,
+        description: a.description,
+        region: a.region,
+        status: 'chart',
+        via: a.chart,
+      })
     }
   }
   return { atlas: [...seen.values()], people: [...people.values()] }

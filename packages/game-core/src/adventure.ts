@@ -1,3 +1,4 @@
+import { learn, manualMoves } from './manuals.js'
 import { fieldResult } from './field.js'
 import { mark, remember, techniques } from './journey.js'
 import type { Game, Player } from './game.js'
@@ -175,6 +176,13 @@ export function adventureTurn(g: Game, p: Pack, tags: Set<string>, digit: Digit,
       continue
     }
     if (f.pass) tell('主持', f.pass)
+    if (f.learn && pc.personal) {
+      if (learn(pc, f.learn)) {
+        const move = manualMoves(pc).find((m) => m.label === f.learn)!
+        tell('习武', '习得「' + f.learn + '」 · ' + move.hint + '。进入战斗即可使用。', pc.seat)
+        remember(pc, '习得' + f.learn)
+      } else tell('习武', '已经掌握「' + f.learn + '」，重温旧招。', pc.seat)
+    }
     remember(pc, f.memory)
     if (f.strand && pc.personal) pc.personal.lost = true
     if (f.death && pc.personal) pc.personal.death = true

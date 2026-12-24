@@ -1,5 +1,6 @@
+import { manualMoves } from './manuals.js'
 import { journal } from './field.js'
-import type { Hero, Journey, Fate } from '../../contracts/src/index.js'
+import type { Hero, Journey, Fate, Form } from '../../contracts/src/index.js'
 import { heroRules, startingItems } from './wuxia.js'
 import type { Player, Game } from './game.js'
 import type { Option, Pack } from './pack.js'
@@ -8,6 +9,8 @@ import type { Progress } from './adventure.js'
 import { ensure } from './error.js'
 
 export type Personal = {
+  saved?: boolean
+  learned?: Form[]
   qi: number
   maxQi: number
   memories: string[]
@@ -67,7 +70,7 @@ export function settleHeroes(g: Game, digit: () => number) {
       dead
         ? '已经身故，生平留存。'
         : lost
-          ? '困在城中，暂不可再出发。'
+          ? '困在' + (g.story === 'city' || g.story === 'city2' ? '城中' : '险境中') + '，暂不可再出发。'
           : '平安活到结尾，等待主持确认是否脱身。',
       a.memories.length ? '还记得' + a.memories.join('，') + '。' : '',
       lessons.length ? '团后研习（骰点 / 原值）' + lessons.join('、') + '。' : '',
@@ -89,6 +92,7 @@ export function leavingHero(u: Player, p: Pack, g: Game, date: string): Hero {
       ...(prev.life ?? []),
       {
         title: p.title,
+        learned: a.learned,
         code: g.code,
         ending: g.ending!,
         date,
@@ -109,6 +113,8 @@ export function journey(g: Game, p: Pack, u: Player): Journey | undefined {
     a = u.personal
   return {
     ...journal(g, p, u),
+    seals: u.seat ? g.seals : undefined,
+    ward: a?.saved ? 'spent' : u.progress?.items.includes('护心玉') ? 'ready' : undefined,
     heroId: u.hero?.id,
     admission: u.admission,
     boost: (a?.edge ?? 0) > 0,
@@ -118,8 +124,11 @@ export function journey(g: Game, p: Pack, u: Player): Journey | undefined {
     qi: a?.qi,
     maxQi: a?.maxQi,
     chapter: n.chapter ?? '',
-    goal: g.phase === 'end' ? '此行已结' : n.goal || n.prompt || '活着离开这座城。',
-    moves: (u.card?.trained ?? []).map((k) => k + ' · ' + heroRules.disciplines[k]),
+    goal: g.phase === 'end' ? '此行已结' : n.goal || n.prompt || '设法安全脱身。',
+    moves: [
+      ...(u.card?.trained ?? []).map((k) => k + ' · ' + heroRules.disciplines[k]),
+      ...(p.edition ? manualMoves(u).map((m) => m.label + ' · ' + m.hint) : []),
+    ],
     memories: [...(u.hero?.tales.slice(-2) ?? []), ...(a?.memories ?? [])],
     outcome: a?.outcome,
     gains: a?.gains,

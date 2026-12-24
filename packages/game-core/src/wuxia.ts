@@ -110,7 +110,7 @@ export const heroRules: HeroRules = {
 export const positions: Seat[] = [...'ABCD'].map((id) => ({
   id,
   job: '同行侠客',
-  desc: '误入城中，设法活着出城。',
+  desc: '与同伴一同冒险，设法平安归来。',
   gear: [],
   card: { name: '', attr: [], int: {}, occ: {} },
 }))

@@ -44,6 +44,13 @@ export async function consult(
       prompt: room.prompt,
       choices: room.choices.map((o) => [o.label, o.hint]),
       moves: j?.moves,
+      seals: j?.seals,
+      lifesavingJade:
+        j?.ward === 'spent'
+          ? '本局已触发，不能再次保命'
+          : j?.ward === 'ready'
+            ? '战斗中可自动保命一次'
+            : undefined,
       skills: room.skills,
       attributes: room.card?.attr,
       custom: room.card?.custom,

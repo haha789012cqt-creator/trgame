@@ -79,6 +79,7 @@ export type Game = {
   clues: Note[]
   chat: (Omit<Room['chat'][number], 'mine'> & { from: string })[]
   flags: string[]
+  seals?: string[]
   votes: string[]
   battle?: Combat
   stranded?: boolean
@@ -227,6 +228,36 @@ function runSteps(g: Game, p: Pack, steps: Step[], tags: Set<string>, digit: Dig
       if (!g.flags.includes(word)) {
         g.flags.push(word)
         if (g.flow && self) g.flow.owners[word] = self
+      }
+    }
+    if (s.seal && !g.seals?.includes(s.seal)) (g.seals ??= []).push(s.seal)
+    if (s.camp && p.edition === 2) {
+      for (const pc of g.players) {
+        const h = pc.progress!,
+          a = pc.personal!
+        if (!h.hp) continue
+        const hp = Math.min(s.camp.hp, h.maxHp - h.hp),
+          qi = Math.min(s.camp.qi, a.maxQi - a.qi)
+        h.hp += hp
+        a.qi += qi
+        emit(
+          g,
+          '调息',
+          '恢复 ' +
+            hp +
+            ' 点生命、' +
+            qi +
+            ' 点真气。现有生命 ' +
+            h.hp +
+            '/' +
+            h.maxHp +
+            '，真气 ' +
+            a.qi +
+            '/' +
+            a.maxQi +
+            '。',
+          pc.seat,
+        )
       }
     }
     const check = s.check
@@ -521,7 +552,7 @@ export function command(g: Game, p: Pack, uid: string, c: Cmd, digit: Digit, rea
             '，' +
             c.job +
             '。' +
-            (c.bio || '走错一条岔路，进了城。') +
+            (c.bio || '踏上了新的旅途。') +
             (c.bond ? ' 此行还惦记着' + c.bond + '。' : ''),
           pc.seat,
         )

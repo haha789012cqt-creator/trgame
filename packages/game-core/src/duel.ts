@@ -1,3 +1,4 @@
+import { manualMoves } from './manuals.js'
 import type { Damage, Foe, Level, Roll } from '../../contracts/src/index.js'
 import type { Game, Player } from './game.js'
 import type { Encounter, Option } from './pack.js'
@@ -54,7 +55,19 @@ const tables: Record<string, EffectDie[]> = {
     [1, 8, 2],
   ],
 }
-const profile = (id: string) => tables[id === 'blade' ? 'sword' : id] ?? tables.strike
+const martialDice: Record<string, EffectDie[]> = {
+  artPierce: tables.sword,
+  artSlip: tables.stone,
+  artTide: tables.fist,
+  artStar: tables.chop,
+  artSky: [
+    [2, 6, 1],
+    [2, 6, 3],
+    [2, 8, 4],
+    [2, 8, 4],
+  ],
+}
+const profile = (id: string) => martialDice[id] ?? tables[id === 'blade' ? 'sword' : id] ?? tables.strike
 function face(size: number, d: Digit) {
   // Reject the short tail so every face has the same probability.
   for (let tries = 0; tries < 100; tries++) {
@@ -81,7 +94,8 @@ export function battleOptions(pc: Player, extra: Option[]) {
     chop: '腰刀',
     stone: '铁蒺藜',
   }
-  return [...techniques(pc), ...extra]
+  const arts = manualMoves(pc).filter((o) => (o.effect?.qi ?? 0) <= pc.personal!.qi)
+  return [...arts, ...techniques(pc), ...extra]
     .filter((o) => !Object.hasOwn(needed, o.id) || items.includes(needed[o.id]))
     .map((o) => {
       if (!o.effect?.damage) return o
@@ -111,11 +125,13 @@ function announce(g: Game, e: Encounter) {
     .map((f, i) => {
       const { move, targets } = plan(g, e, i)
       f.intent = f.hp
-        ? move.text +
+        ? (move.heavy ? '蓄力 · ' : '') +
+          move.text +
           ' · ' +
           (move.all ? '全队' : (targets[0]?.card?.name ?? '')) +
           ' · 1D' +
-          sides(move.damage)
+          sides(move.damage) +
+          (move.heavy ? '+2 · 掩护可破' : '')
         : '已倒下'
       return f.hp ? f.name + '：' + f.intent : ''
     })
@@ -208,7 +224,18 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
       1,
       dice.reduce((a, b) => a + b, modifier),
     )
-    const loss = Math.min(h.hp, Math.max(0, total - armor))
+    let loss = Math.min(h.hp, Math.max(0, total - armor))
+    const holder = pc ? undefined : g.players.find((u) => u.progress === h)
+    if (holder?.personal && !holder.personal.saved && loss === h.hp && h.hp > 0) {
+      const items = holder.progress!.items,
+        at = items.indexOf('护心玉')
+      if (at >= 0) {
+        holder.personal.saved = true
+        items.splice(at, 1)
+        loss--
+        tell(target + '的护心玉碎裂，挡住致命一击，留下 1 点生命。')
+      }
+    }
     h.hp -= loss
     const detail: Damage = { formula: expression(die), dice, modifier, total, armor, loss, target }
     g.feed.push({
@@ -231,7 +258,9 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
     return used ? -1 : 0
   }
   function strike(f: Foe, pc: Player, move: Encounter['moves'][number]) {
-    const r = test(f.name, move.text, f.attack, b.round >= 5 ? 1 : 0)
+    const charge = move.heavy && !guard ? 1 : 0
+    if (move.heavy && guard) tell('掩护打断了蓄力，取消这次攻击的额外奖励骰和加伤。')
+    const r = test(f.name, move.text, f.attack, (b.round >= 5 ? 1 : 0) + charge)
     const counter = g.pending[pc.seat!].defense === 'counter'
     const basis = counter ? '格斗' : '闪避'
     const value = (k: string) => checkValue(pc.card!, g.cast, k, pc.progress!.growth)
@@ -243,7 +272,7 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
       d = tier[defense.level]
     if (a > 0 && (a > d || (counter && a === d))) {
       const armor = guard + (pc.progress!.items.includes('护腕') ? 1 : 0)
-      damage(f.name, pc.card!.name, pc.progress!, [1, sides(move.damage), a - 1], a, armor)
+      damage(f.name, pc.card!.name, pc.progress!, [1, sides(move.damage), a - 1 + 2 * charge], a, armor)
     } else if (counter && d > a) {
       mark(pc, skill)
       tell('反击占了上风。')
@@ -320,6 +349,11 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
       tell(target.name + '绊倒，下轮露出破绽。')
     }
     if (skill) mark(pc, skill)
+    if (fx.recover) {
+      const n = Math.min(fx.recover, a.maxQi - a.qi)
+      a.qi += n
+      tell(pc.card!.name + ' 回气 ' + n + ' 点，现有真气 ' + a.qi + '/' + a.maxQi + '。')
+    }
     if (fx.guard) {
       guard = Math.max(guard, fx.guard + (grade >= 2 ? 1 : 0))
       tell('有人守住侧翼，之后的来袭减伤 ' + guard + ' 点。')
@@ -344,7 +378,7 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
     if (pc.personal)
       (pc.personal.deeds ??= []).push((g.flow?.scene ?? e.name) + ' · ' + intent.label + '成功')
     if (fx.damage) {
-      const armor = grade === 4 ? 0 : target.armor
+      const armor = grade === 4 || intent.id === 'artPierce' || intent.id === 'artSky' ? 0 : target.armor
       damage(pc.card!.name, target.name, target, weaponDie(pc, intent.id, grade), grade, armor, pc)
       if (grade === 4) {
         halted.add(target)
@@ -354,7 +388,11 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
   }
   const order = [
     ...team.map((pc) => ({
-      dex: pc.card!.attr[3],
+      dex:
+        g.pending[pc.seat!].id === 'artSlip' ||
+        extra.some((o) => o.id === g.pending[pc.seat!].id && o.effect?.swift)
+          ? 101
+          : pc.card!.attr[3],
       move: () => {
         if (pc.progress!.hp) act(pc)
       },
@@ -376,7 +414,7 @@ export function duel(g: Game, e: Encounter, extra: Option[], tags: Set<string>, 
     g.phase = 'end'
     g.fatalities = !!e.lethal
     g.stranded = true
-    g.ending = e.lethal ? '长眠城中' : '失散'
+    g.ending = e.lethal ? (g.story === 'city2' ? '长眠城中' : '战死于' + (g.flow?.scene ?? e.name)) : '失散'
     g.summary = e.lethal ? '最后一名同行者倒下，无人生还。' : '同伴失散，没人能确认谁已离开。'
     g.pending = {}
     delete g.battle

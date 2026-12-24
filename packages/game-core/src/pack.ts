@@ -1,4 +1,4 @@
-import { illustrations } from '../../contracts/src/index.js'
+import { illustrations, forms } from '../../contracts/src/index.js'
 import { z } from 'zod'
 import { ensure } from './error.js'
 const str = z.string()
@@ -6,6 +6,8 @@ const key = str.regex(/^[a-zA-Z][\w-]*$/)
 const amount = z.number().int().min(0).max(100)
 const effect = z
   .object({
+    swift: z.boolean().optional(),
+    learn: z.enum(forms).optional(),
     qi: amount.optional(),
     recover: amount.optional(),
     repel: z.boolean().optional(),
@@ -35,7 +37,16 @@ const encounter = z
     name: str,
     hp: amount.min(1),
     extra: amount,
-    moves: z.array(z.object({ text: str, damage: amount.min(1), all: z.boolean().optional() })).min(1),
+    moves: z
+      .array(
+        z.object({
+          text: str,
+          damage: amount.min(1),
+          heavy: z.boolean().optional(),
+          all: z.boolean().optional(),
+        }),
+      )
+      .min(1),
     lethal: z.boolean().optional(),
     foes: z
       .array(
@@ -90,6 +101,8 @@ const step = z
     to: str.optional(),
     give: str.optional(),
     next: key.optional(),
+    seal: str.trim().min(1).max(16).optional(),
+    camp: z.object({ hp: amount, qi: amount }).strict().optional(),
     exit: z.enum(['escaped', 'stranded', 'dead']).optional(),
     lost: z.boolean().optional(),
     end: str.optional(),
@@ -159,7 +172,13 @@ export const packSchema = z
     atlas: z
       .array(
         z
-          .object({ name: str.min(1), description: str, terms: z.array(str.min(1)), chart: str.optional() })
+          .object({
+            name: str.min(1),
+            region: str.trim().min(1).optional(),
+            description: str,
+            terms: z.array(str.min(1)),
+            chart: str.optional(),
+          })
           .strict(),
       )
       .optional(),

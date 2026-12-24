@@ -156,6 +156,8 @@ export type HeroRules = {
 }
 export type Roster = { heroes: Hero[]; rules: HeroRules }
 export type Journey = {
+  seals?: string[]
+  ward?: 'ready' | 'spent'
   atlas?: Place[]
   people?: Person[]
   fate?: Fate
@@ -196,7 +198,10 @@ export type Chronicle = {
 }
 
 export type Fate = 'new' | 'active' | 'pending' | 'escaped' | 'stranded' | 'dead'
+export const forms = ['透石劲', '掠影步', '回澜掌', '七曜指', '坐忘经', '叩天门'] as const
+export type Form = (typeof forms)[number]
 export type LifeEntry = {
+  learned?: Form[]
   title: string
   ending: string
   date: string
@@ -214,6 +219,8 @@ export type Invention = {
   basis: string
 }
 export type Place = {
+  links?: string[]
+  region?: string
   name: string
   description: string
   status: 'current' | 'visited' | 'heard' | 'chart'

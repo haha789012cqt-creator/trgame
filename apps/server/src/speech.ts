@@ -85,6 +85,14 @@ export function explain(room: Room, text: string, story: string[] = []): string 
       '。没有出手。'
     )
   }
+  if (/护心玉/.test(text) && j)
+    return j.ward === 'spent'
+      ? '护心玉本局已经碎过一次，再受致命伤不会触发。多余的可以在战斗外送给同伴。'
+      : j.ward === 'ready'
+        ? '你的护心玉还可用。战斗中受到致命攻击会自动碎裂，留下 1 点生命，每人每局一次。'
+        : '行囊里没有护心玉。'
+  if (/几枚印|哪些印|什么印|印记/.test(text) && j?.seals?.length)
+    return '已取得 ' + j.seals.length + ' 枚印：' + j.seals.join('、') + '。' + j.goal
   if (/出路|怎么出城|目标|去哪/.test(text) && j) return place + '。' + j.goal + ' ' + room.prompt
   if (/有什么办法|可选|可以做什么|怎么做/.test(text) && room.choices.length)
     return '你可以考虑' + room.choices.map((o) => o.label).join('、') + '。也可以说自己的做法。'
