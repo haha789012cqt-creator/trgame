@@ -20,7 +20,7 @@ const START: State = { status: 'loading', room: null, seq: 0, quiet: new Set(), 
 const POLL_MS = 10_000;
 
 /** 行动或插话被拒的原因，说清楚之前一直留着 */
-export interface Refusal { text: string; at: number }
+export interface Refusal { text: string; at: number; question: boolean }
 const SPEAKING = new Set(['submit', 'intervene']);
 
 export type Command = (type: string, fields?: Record<string, unknown>) => Promise<boolean>;
@@ -129,7 +129,7 @@ export function useRoom(code: string, onError: (message: string, kind: string) =
       // 登录失效由 App 统一接管；加入时恰好满员，重取一次就会变成观战
       // 续举手是后台动作，失败不弹提示，重取一次就知道手还在不在
       if (alive.current && !(e instanceof ApiError && e.status === 401)) {
-        if (SPEAKING.has(key)) setRefusal({ text: messageOf(e), at: Date.now() });
+        if (SPEAKING.has(key)) setRefusal({ text: messageOf(e), at: Date.now(), question: e instanceof ApiError && e.question });
         if (key !== 'renewHand') report.current(messageOf(e), key);
         void refresh();
       }

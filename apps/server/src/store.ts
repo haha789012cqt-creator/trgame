@@ -347,6 +347,11 @@ export class Store {
           reaction = decision.line
           status = decision.source
         } catch (e) {
+          if (e instanceof GameError && e.reason === 'question') {
+            status = 'question'
+            const { answer } = await this.ask(input.code, uid, input.text)
+            throw new GameError(answer, 422, 'question')
+          }
           status = e instanceof GameError ? 'reject_' + e.status : 'provider_error'
           throw e
         } finally {

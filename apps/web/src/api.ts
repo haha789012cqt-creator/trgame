@@ -2,7 +2,7 @@ const BASE = '/trgame/api';
 
 export class ApiError extends Error {
   /** status 为 0 表示没有连上服务器 */
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly question = false) {
     super(message);
     this.name = 'ApiError';
   }
@@ -40,6 +40,7 @@ async function request<T>(path: string, init: RequestInit, timeout: number, base
       const message = (body as { message?: unknown } | undefined)?.message;
       const trace = res.headers.get('x-request-id');
       const detail = typeof message === 'string' ? message : '请求没有成功（'+res.status+'）';
+      if ((body as {kind?: string}|undefined)?.kind==='question') throw new ApiError(detail, res.status, true);
       throw new ApiError(trace ? detail + ' · 反馈码 ' + trace : detail, res.status);
     }
     return body as T;

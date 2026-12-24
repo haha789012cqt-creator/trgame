@@ -172,9 +172,9 @@ export function FlowDock({ room, flow, busy, command, telling, turn, draft, setD
     }} className={`flow ${ask && !editing && room.privateTurn ? 'priv' : ''} ${closed && !editing ? 'duo' : ''}`}>
       <p className="fw-hands" role="status">{others.length > 0 && <span>{others.join('、')}举手了，听听要说什么</span>}</p>
       {refusal && (
-        <div className="fw-no" role="alert">
-          <p>{refusal.text}</p>
-          {onAsk && <button type="button" className="link" onPointerDown={e => e.preventDefault()} onClick={() => { onAsk((editing ? words.text : draft.text).trim()); if(held) lower(); forgive(); }}>改成问主持</button>}
+        <div className={refusal.question ? "fw-no consultation" : "fw-no"} role={refusal.question ? "status" : "alert"}>
+          <p>{refusal.question && <strong>主持 · 仅你可见<br /></strong>}{refusal.text}</p>
+          {onAsk && <button type="button" className="link" onPointerDown={e => e.preventDefault()} onClick={() => { onAsk((editing ? words.text : draft.text).trim()); if(held) lower(); forgive(); }}>{refusal.question ? '继续问主持' : '改成问主持'}</button>}
           <button type="button" className="link" onPointerDown={e => e.preventDefault()} onClick={forgive}>知道了</button>
         </div>
       )}

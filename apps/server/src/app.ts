@@ -77,7 +77,9 @@ class Errors implements ExceptionFilter {
     const trace = traceId()
     if (err instanceof GameError) {
       audit('reject', { cause: err.reason || 'rule_' + err.status, status: err.status })
-      return res.status(err.status).json({ message: err.message, trace })
+      return res
+        .status(err.status)
+        .json({ message: err.message, trace, kind: err.reason === 'question' ? 'question' : undefined })
     }
     if (err instanceof z.ZodError)
       return res.status(400).json({ trace, message: '检查房间码、昵称或行动内容后重试' })

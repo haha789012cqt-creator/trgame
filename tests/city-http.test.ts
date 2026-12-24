@@ -65,6 +65,14 @@ test(
     assert.deepEqual(await call(0, url), game)
     for (const s of ['？？？', '我要成为神', '我能喝水吗', '发生什么了'])
       await call(0, cmd, { type: 'submit', text: s, round: game.round }, 422)
+    const alone = await call<{ message: string; kind: string }>(
+      0,
+      cmd,
+      { type: 'submit', text: '不是，刚才什么情况，解释一下', round: game.round },
+      422,
+    )
+    assert.equal(alone.kind, 'question')
+    assert.match(alone.message, /断桥/)
     assert.equal((await call(0, url)).version, game.version)
     const talk = await call(0, cmd, { type: 'submit', text: '我把水袋递给小舟', round: game.round })
     assert.equal(talk.round, game.round)

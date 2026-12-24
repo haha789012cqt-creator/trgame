@@ -132,3 +132,7 @@ button.hero-face{transition:background .15s}button.hero-face:hover{background:va
  #top #nav{gap:6px}
  #top .logo{font-size:17px}
 }
+
+.fw-no.consultation{border-color:var(--key);background:var(--paper);align-items:start}
+.fw-no.consultation p{white-space:pre-line;color:var(--ink);font-weight:400}
+.fw-no.consultation strong{color:var(--key)}
